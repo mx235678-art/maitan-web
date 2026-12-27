@@ -108,6 +108,10 @@ async function worker(ctx){while(running&&!ctx.done){
 async function startGrab(){if(running)return;if(!await ensureLogin())return;
  localStorage.setItem("mt_set",JSON.stringify({phone:$("phone").value,price:$("price").value,num:$("num").value,gap:$("gap").value}));
  var wc=await api("GET","/wallet/check");log("快付通 kftStatus="+(wc.data&&wc.data.kftStatus));
+ try{var bal=await api("GET","/wallet/balance?coinType=2");log("余额 "+JSON.stringify(bal.data||bal).slice(0,200));}catch(e){}
+ try{var col=await api("GET","/ums/catalog/collections");log("我的藏品 "+JSON.stringify(col.data||col).slice(0,400));}catch(e){}
+ try{var od=await api("GET","/oms/order/base/list?page=1&pageSize=5");log("订单 "+JSON.stringify(od.data||od).slice(0,500));}catch(e){}
+ try{var ls=await api("GET","/mall/v2/market/listing/list?productId="+$("prod").value+"&page=1&pageSize=5&sortBy=price&sortDesc=false");log("寄售列表 "+JSON.stringify(ls.data||ls).slice(0,500));}catch(e){}
  running=true;n=0;$("st").textContent="连打中";var ctx={done:false,num:Math.min(10,parseInt($("num").value)||10)};
  log("开始 ¥"+$("price").value+"x"+ctx.num+" 6路"+$("gap").value+"ms");for(var i=0;i<6;i++)worker(ctx);}
 $("stopBtn").onclick=function(){running=false;$("st").textContent="已停止";log("已停止 共"+n+"发");};
