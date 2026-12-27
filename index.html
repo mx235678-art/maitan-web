@@ -28,7 +28,7 @@ label{font-size:14px;color:#7a3b4c}.muted{color:#966267;font-size:13px;margin:6p
 <h3>市场捡漏</h3>
 <div class="row"><select id="cat"><option value="50">全部区</option></select><select id="prod"></select></div>
 <div class="muted" id="prodInfo"></div>
-<div class="row"><label style="flex:0 0 70px">间隔ms</label><input id="gap" value="50" inputmode="numeric"></div>
+<div class="row"><label style="flex:0 0 70px">间隔ms</label><input id="gap" value="0" inputmode="numeric"></div>
 <label><input type="checkbox" class="chk" id="batch" checked> 批量购买 (最高单价匹配最优挂单, 单次最多10件)</label>
 <div class="muted">最高单价 × 数量 (批量单次最多10件, 填12自动分两轮)</div>
 <div class="row"><input id="price" value="10" inputmode="decimal"><input id="num" value="1" inputmode="numeric"></div>
@@ -82,8 +82,8 @@ async function worker(ctx){while(running&&!ctx.done){
   if(j.code===401||j.code===7){log("登录失效重登");token="";await login();}
   else if(n<=3||n%50===0)log("批量第"+n+"发[快付通x"+ctx.num+" pid="+$("prod").value+" 价="+$("price").value+"] code="+j.code+" "+(j.msg||"")+" "+JSON.stringify(j.data||"").slice(0,200));
  }catch(e){log("请求异常 "+e.message);await sleep(500);}
- await sleep(Math.max(10,parseInt($("gap").value)||50));}}
-async function sniper(ctx){var seen={};while(running&&!ctx.done){try{var ls=await api("GET","/mall/v2/market/listing/list?productId="+$("prod").value+"&page=1&pageSize=20&sortBy=price&sortDesc=false&onSaleOnly=true");var list=(ls.data&&ls.data.list)||[];for(var i=0;i<list.length;i++){var r=list[i];if(seen[r.id])continue;seen[r.id]=1;log("寄售行 id="+r.id+" 价="+(r.price||r.priceCents)+" status="+r.status+" "+(r.statusDesc||"")+" 通道="+JSON.stringify(r.payChannels||r.payChannel||""));if(Number(r.price||999)<=Number($("price").value)&&!ctx.done){var j=await api("POST","/oms/v2/order/c2c/create",{payChannel:3,deviceInfo:"android",mac:"00:00:00:00",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:$("prod").value,listingId:String(r.id),maxPrice:String($("price").value)});log("单锁 "+r.id+" code="+j.code+" "+(j.msg||""));if(j.code===200&&j.data&&(j.data.id||j.data.orderNo)){if(ctx.done)return;ctx.done=true;running=false;$("st").textContent="已锁到";log("★★单锁到 订单 "+(j.data.id||j.data.orderNo));await payOrder(String(j.data.id||j.data.orderNo));return;}}}}catch(e){}await sleep(300);}}
+ var g=parseInt($("gap").value);if(g>0)await sleep(g);}}
+async function sniper(ctx){var seen={};while(running&&!ctx.done){try{var ls=await api("GET","/mall/v2/market/listing/list?productId="+$("prod").value+"&page=1&pageSize=20&sortBy=price&sortDesc=false&onSaleOnly=true");var list=(ls.data&&ls.data.list)||[];for(var i=0;i<list.length;i++){var r=list[i];if(seen[r.id])continue;seen[r.id]=1;log("寄售行 id="+r.id+" 价="+(r.price||r.priceCents)+" status="+r.status+" "+(r.statusDesc||"")+" 通道="+JSON.stringify(r.payChannels||r.payChannel||""));if(Number(r.price||999)<=Number($("price").value)&&!ctx.done){var j=await api("POST","/oms/v2/order/c2c/create",{payChannel:3,deviceInfo:"android",mac:"00:00:00:00",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:$("prod").value,listingId:String(r.id),maxPrice:String($("price").value)});log("单锁 "+r.id+" code="+j.code+" "+(j.msg||""));if(j.code===200&&j.data&&(j.data.id||j.data.orderNo)){if(ctx.done)return;ctx.done=true;running=false;$("st").textContent="已锁到";log("★★单锁到 订单 "+(j.data.id||j.data.orderNo));await payOrder(String(j.data.id||j.data.orderNo));return;}}}}catch(e){}await sleep(100);}}
 async function startGrab(){if(running)return;if(!await ensureLogin())return;
  localStorage.setItem("mt_set",JSON.stringify({phone:$("phone").value,price:$("price").value,num:$("num").value,gap:$("gap").value}));
  var wc=await api("GET","/wallet/check");log("快付通 kftStatus="+(wc.data&&wc.data.kftStatus));
@@ -92,12 +92,12 @@ async function startGrab(){if(running)return;if(!await ensureLogin())return;
  try{var od=await api("GET","/oms/order/base/list?page=1&pageSize=5");log("订单 "+JSON.stringify(od.data||od).slice(0,500));}catch(e){}
  try{var ls=await api("GET","/mall/v2/market/listing/list?productId="+$("prod").value+"&page=1&pageSize=5&sortBy=price&sortDesc=false&onSaleOnly=true");log("寄售列表(onSaleOnly) "+JSON.stringify(ls.data||ls).slice(0,500));}catch(e){}
  running=true;n=0;$("st").textContent="连打中";var ctx={done:false,num:Math.min(10,parseInt($("num").value)||10)};
- log("开始 ¥"+$("price").value+"x"+ctx.num+" 3路批量+1路寄售单锁 "+$("gap").value+"ms");for(var i=0;i<3;i++)worker(ctx);sniper(ctx);}
+ log("开始 ¥"+$("price").value+"x"+ctx.num+" 6路批量连点+1路寄售单锁 间隔"+$("gap").value+"ms");for(var i=0;i<6;i++)worker(ctx);sniper(ctx);}
 $("stopBtn").onclick=function(){running=false;$("st").textContent="已停止";log("已停止 共"+n+"发");};
 $("logout").onclick=function(){token="";localStorage.removeItem("mt_token");$("loginState").textContent="未登录";};
 $("mainBtn").onclick=startGrab;
 $("loginBtn").onclick=login;
-try{var s=JSON.parse(localStorage.getItem("mt_set")||"{}");if(s.phone)$("phone").value=s.phone;if(s.num)$("num").value=s.num;if(s.gap)$("gap").value=s.gap;}catch(e){}
+try{var s=JSON.parse(localStorage.getItem("mt_set")||"{}");if(s.phone)$("phone").value=s.phone;if(s.num)$("num").value=s.num;}catch(e){}
 if(token){$("loginState").textContent="已登录";$("loginState").style.color="#2f9e44";}
 loadProducts();loadNotice();
 </script></body></html>
