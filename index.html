@@ -18,7 +18,7 @@ button.stop{background:#eee;color:#333}label{font-size:13px;color:#966267}
 <div class="row" style="margin-top:10px"><button id="go">一键上车</button><button id="stop" class="stop">停止</button></div>
 <div id="log"></div>
 <script>
-var API="https://gateway.maitan.net/lafe",running=false,token="",n=0;
+var $=function(i){return document.getElementById(i);};var API="https://gateway.maitan.net/lafe",running=false,token="",n=0;
 function log(m){var el=document.getElementById("log");el.textContent=new Date().toTimeString().slice(0,8)+" "+m+"\n"+el.textContent.slice(0,8000);}
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
 async function api(method,path,body){
@@ -28,7 +28,7 @@ async function api(method,path,body){
  var r=await fetch(API+path,opt);return await r.json();
 }
 async function login(){
- var j=await api("POST","/ums/login/password",{phone:phone.value.trim(),password:pwd.value});
+ var j=await api("POST","/ums/login/password",{phone:$("phone").value.trim(),password:$("pwd").value});
  if(j.code===200&&j.data){token=j.data.token||j.data.accessToken||"";log("登录成功");return !!token;}
  log("登录失败 "+(j.msg||j.code));return false;
 }
@@ -46,8 +46,8 @@ async function worker(pid,price,num,ctx){
    if(j.code===200&&j.data&&(j.data.id||j.data.orderNo)){
     if(ctx.done)return;ctx.done=true;running=false;
     var oid=String(j.data.id||j.data.orderNo);log("★★锁到 订单 "+oid);
-    if(autopay.checked&&paypwd.value){
-     var pj=await api("POST","/oms/v2/order/c2c/pay",{orderID:oid,payPassword:paypwd.value,payChannel:3,redirectUrl:"https://veins.maitan.net/profile/?hf_return=1"});
+    if($("autopay").checked&&pay$("pwd").value){
+     var pj=await api("POST","/oms/v2/order/c2c/pay",{orderID:oid,payPassword:pay$("pwd").value,payChannel:3,redirectUrl:"https://veins.maitan.net/profile/?hf_return=1"});
      log(pj.code===200?"★★支付成功":"支付失败 "+(pj.msg||pj.code)+" 去订单页手动付");
     }else log("去脉探订单页付款");
     return;
@@ -58,17 +58,17 @@ async function worker(pid,price,num,ctx){
   await sleep(50);
  }
 }
-go.onclick=async function(){
+$("go").onclick=async function(){
  if(running)return;
- localStorage.setItem("mt",JSON.stringify({phone:phone.value,name:name.value,price:price.value,num:num.value}));
+ localStorage.setItem("mt",JSON.stringify({phone:$("phone").value,name:$("name").value,price:$("price").value,num:$("num").value}));
  if(!await login())return;
- var pid=await findPid(name.value.trim());
- if(!pid){log("没找到藏品 "+name.value);return;}
+ var pid=await findPid($("name").value.trim());
+ if(!pid){log("没找到藏品 "+$("name").value);return;}
  var wc=await api("GET","/wallet/check");log("快付通 kftStatus="+(wc.data&&wc.data.kftStatus));
  running=true;n=0;var ctx={done:false};
- log("开始 "+name.value+" ¥"+price.value+"x"+num.value+" "+ways.value+"路50ms");
- for(var i=0;i<Math.max(1,parseInt(ways.value)||2);i++)worker(pid,price.value,Math.min(10,parseInt(num.value)||10),ctx);
+ log("开始 "+$("name").value+" ¥"+$("price").value+"x"+$("num").value+" "+$("ways").value+"路50ms");
+ for(var i=0;i<Math.max(1,parseInt($("ways").value)||2);i++)worker(pid,$("price").value,Math.min(10,parseInt($("num").value)||10),ctx);
 };
-stop.onclick=function(){running=false;log("已停止 共"+n+"发");};
-try{var s=JSON.parse(localStorage.getItem("mt")||"{}");if(s.phone)phone.value=s.phone;if(s.name)name.value=s.name;if(s.price)price.value=s.price;if(s.num)num.value=s.num;}catch(e){}
+$("stop").onclick=function(){running=false;log("已停止 共"+n+"发");};
+try{var s=JSON.parse(localStorage.getItem("mt")||"{}");if(s.phone)$("phone").value=s.phone;if(s.name)$("name").value=s.name;if(s.price)$("price").value=s.price;if(s.num)$("num").value=s.num;}catch(e){}
 </script></body></html>
