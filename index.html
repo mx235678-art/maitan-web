@@ -90,7 +90,7 @@ $("cancelOrder").onclick=async function(){if(!lastOrder){log("没有订单");ret
 $("delegate").onclick=async function(){if(!await ensureLogin())return;
  var num=parseInt($("num").value)||10,price=$("price").value;
  if(!confirm("委托排队预付 ¥"+(price*num)+"，服务器自动撮合，确定？"))return;
- var j=await api("POST","/mall/v2/market/auto_buy/request/create",{payPassword:$("paypwd").value,payChannel:3,mac:"web",productId:$("prod").value,maxPrice:String(price),targetNum:num,redirectUrl:"https://veins.maitan.net/profile/?hf_return=1"});
+ var j=await api("POST","/mall/v2/market/auto_buy/request/create",{payPassword:$("paypwd").value,payChannel:3,mac:"00:00:00:00",productId:$("prod").value,maxPrice:String(price),targetNum:num,redirectUrl:"https://veins.maitan.net/profile/?hf_return=1"});
  log("委托 code="+j.code+" "+(j.msg||""));};
 async function payOrder(oid){lastOrder=oid;$("orderNo").textContent="订单号: "+oid;$("got").textContent="1单";
  if(autoMode&&$("autopay").checked&&$("paypwd").value){
@@ -98,7 +98,7 @@ async function payOrder(oid){lastOrder=oid;$("orderNo").textContent="订单号: 
   log(pj.code===200?"★★支付成功":"支付失败 "+(pj.msg||pj.code)+" 去订单页手动付");
  }else log("手动支付：去脉探订单页付款");}
 async function worker(ctx){while(running&&!ctx.done){
- try{var j=await api("POST","/oms/v2/order/c2c/batch/create/free",{payChannel:3,deviceInfo:"Web/Mobile",mac:"web",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:$("prod").value,num:ctx.num,maxPrice:String($("price").value)});
+ try{var j=await api("POST","/oms/v2/order/c2c/batch/create/free",{payChannel:3,deviceInfo:"android",mac:"00:00:00:00",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:$("prod").value,num:ctx.num,maxPrice:String($("price").value)});
   n++;
   if(j.code===200&&j.data&&(j.data.id||j.data.orderNo)){if(ctx.done)return;ctx.done=true;running=false;$("st").textContent="已锁到";log("★★锁到 订单 "+(j.data.id||j.data.orderNo));await payOrder(String(j.data.id||j.data.orderNo));return;}
   if(j.code===401||j.code===7){log("登录失效重登");token="";await login();}
