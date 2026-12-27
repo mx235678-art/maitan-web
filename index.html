@@ -70,7 +70,7 @@ function lg(id,m){var el=$(id);el.textContent=new Date().toTimeString().slice(0,
 function log(m){lg("log",m);}
 async function api(method,path,body,tmo){var o={method:method,headers:{"Content-Type":"application/json"}};if(token)o.headers["Authorization"]="Bearer "+token;if(body)o.body=JSON.stringify(body);var ctl=null;if(window.AbortController){ctl=new AbortController();o.signal=ctl.signal;setTimeout(function(){try{ctl.abort();}catch(e){}},tmo||8000);}var r=await fetch(API+path,o);return await r.json();}
 async function login(){var j=await api("POST","/ums/login/password",{phone:$("phone").value.trim(),password:$("pwd").value});
- if(j.code===200&&j.data){token=j.data.token||j.data.accessToken||"";localStorage.setItem("mt_token",token);$("loginState").textContent="已登录";$("loginState").style.color="#2f9e44";log("登录成功");return !!token;}
+ if(j.code===200&&j.data){token=j.data.accessToken||j.data.token||"";localStorage.setItem("mt_token",token);$("loginState").textContent="已登录";$("loginState").style.color="#2f9e44";log("登录成功");return !!token;}
  log("登录失败 "+(j.msg||j.code));return false;}
 async function ensureLogin(){if(token)return true;return await login();}
 async function loadProducts(){var j=await api("GET","/ums/catalog/market/products?page=1&pageSize=100&categoryId="+$("cat").value);
@@ -95,7 +95,7 @@ async function clickOnce(ctx){
  if(!running||ctx.id!==runId)return;
  if(inflight>=200)return;
  var btn=$("payNow");btn.textContent="连打中... 点此停止";n++;$("clickInfo").textContent="已连打 "+n+" 发";var my=n;inflight++;
- var _t=Date.now();try{var j=await api("POST","/oms/v2/order/c2c/batch/create/free",{payChannel:3,deviceInfo:"Web/Mobile",mac:"web",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:$("prod").value,num:ctx.num,maxPrice:String(parseFloat($("price").value))},2500);stat.lat+=Date.now()-_t;stat.latN++;if(j.code===10002)stat.c10002++;else if(j.code===429)stat.c429++;else if(j.code!==200)stat.other++;
+ var _t=Date.now();try{var j=await api("POST","/oms/v2/order/c2c/batch/create/free",{payChannel:3,deviceInfo:"Web/Mobile",mac:"web",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:$("prod").value,num:ctx.num,maxPrice:String(parseFloat($("price").value))},8000);stat.lat+=Date.now()-_t;stat.latN++;if(j.code===10002)stat.c10002++;else if(j.code===429)stat.c429++;else if(j.code!==200)stat.other++;
   if(ctx.id!==runId)return;
   var _oid=j.data&&(j.data.id||j.data.orderNo||j.data.orderId||j.data.orderID||(Array.isArray(j.data)&&j.data[0]&&(j.data[0].id||j.data[0].orderNo||j.data[0].orderId)));if(j.code===200){log("code=200返回 "+JSON.stringify(j.data).slice(0,400));if(!_oid){ctx.done=true;running=false;runId++;$("mainBtn").textContent="开始接口连打";toast("返回200但没认出订单号,已停,看日志");return;}}if(j.code===200&&_oid){ctx.done=true;running=false;runId++;$("mainBtn").textContent="开始接口连打";$("st").textContent="已锁到";toast("★★锁到单了");log("★★锁到 订单 "+_oid);btn.textContent="开始接口连打";await payOrder(String(_oid));return;}
   if(my%20===0||my<=3)toast(j.msg||("code="+j.code));
