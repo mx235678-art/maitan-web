@@ -109,7 +109,7 @@ async function startGrab(){if(running)return;if(!await ensureLogin())return;
  localStorage.setItem("mt_set",JSON.stringify({phone:$("phone").value,price:$("price").value,num:$("num").value,gap:$("gap").value}));
  var wc=await api("GET","/wallet/check");log("快付通 kftStatus="+(wc.data&&wc.data.kftStatus));
  running=true;n=0;$("st").textContent="连打中";var ctx={done:false,num:Math.min(10,parseInt($("num").value)||10)};
- log("开始 ¥"+$("price").value+"x"+ctx.num+" 2路"+$("gap").value+"ms");worker(ctx);worker(ctx);}
+ log("开始 ¥"+$("price").value+"x"+ctx.num+" 6路"+$("gap").value+"ms");for(var i=0;i<6;i++)worker(ctx);}
 $("stopBtn").onclick=function(){running=false;$("st").textContent="已停止";log("已停止 共"+n+"发");};
 $("logout").onclick=function(){token="";localStorage.removeItem("mt_token");$("loginState").textContent="未登录";};
 $("saleRefresh").onclick=async function(){var j=await api("GET","/pms/sale-sessions");lg("log3",JSON.stringify(j.data||j).slice(0,500));};
