@@ -54,6 +54,7 @@ label{font-size:14px;color:#7a3b4c}.muted{color:#966267;font-size:13px;margin:6p
 <div id="autoRow"><label><input type="checkbox" class="chk" id="autopay" checked> 抢付时自动付款 (快付通余额/绑卡, 密码只存手机)</label>
 <div class="muted">锁到立刻快付通自动付 (填支付密码+勾选)</div></div>
 <input id="paypwd" type="password" inputmode="numeric" placeholder="快付通支付密码" style="margin:8px 0">
+<script>try{var _pp=localStorage.getItem("mt_paypwd");if(_pp)document.getElementById("paypwd").value=_pp;document.getElementById("paypwd").addEventListener("input",function(){localStorage.setItem("mt_paypwd",this.value);});}catch(e){}</script>
 <div class="muted" id="orderNo">订单号: 锁到后显示</div>
 <input id="payLink" placeholder="收银台链接 (锁到后自动填, 汇付单才有)" style="margin:8px 0">
 <div class="row"><button id="openLink" class="light">打开支付链接</button><button id="copyLink" class="light">复制链接</button></div>
