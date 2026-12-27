@@ -2,8 +2,8 @@
 <title>脉探</title><style>
 *{box-sizing:border-box}body{font-family:sans-serif;background:#fff6f8;color:#333;margin:0;padding:12px 12px 84px}
 h1{font-size:24px;margin:2px 0 10px}h1 span{font-size:13px;color:#966267;font-weight:normal}
-.cards{display:flex;gap:8px}.card{flex:1;background:#e9f7ec;border-radius:8px;padding:8px}.card:nth-child(2){background:#fdecef}
-.card small{color:#966267}.card b{display:block;font-size:19px;color:#2f9e44}.card:nth-child(2) b{color:#d33}
+.cards{display:flex;gap:8px}.card{flex:1;background:#e9f7ec;border-radius:8px;padding:5px 8px}.card:nth-child(2){background:#fdecef}
+.card small{color:#966267}.card b{display:block;font-size:15px;color:#2f9e44}.card:nth-child(2) b{color:#d33}
 .tabs{display:flex;gap:18px;margin:14px 4px;font-size:18px}.tabs a{color:#966267;text-decoration:none;padding-bottom:4px}.tabs a.on{color:#d33;font-weight:bold;border-bottom:3px solid #d86a8a}
 .pane{display:none}.pane.on{display:block}.box{background:#fff;border-radius:10px;padding:12px;margin-bottom:12px}
 input,select{padding:11px;border:1px solid #f0c9d4;border-radius:8px;font-size:16px;background:#fffafb;width:100%}
@@ -55,6 +55,8 @@ label{font-size:14px;color:#7a3b4c}.muted{color:#966267;font-size:13px;margin:6p
 <div class="muted">锁到立刻快付通自动付 (填支付密码+勾选)</div></div>
 <input id="paypwd" type="password" inputmode="numeric" placeholder="快付通支付密码" style="margin:8px 0">
 <script>try{var _pp=localStorage.getItem("mt_paypwd");if(_pp)document.getElementById("paypwd").value=_pp;document.getElementById("paypwd").addEventListener("input",function(){localStorage.setItem("mt_paypwd",this.value);});}catch(e){}</script>
+<input id="spt" placeholder="微信推送SPT (锁到/支付推微信, 只存本地)" style="margin:8px 0">
+<script>try{var _sp=localStorage.getItem("mt_spt");if(_sp)document.getElementById("spt").value=_sp;document.getElementById("spt").addEventListener("input",function(){localStorage.setItem("mt_spt",this.value.trim());});}catch(e){}</script>
 <div class="muted" id="orderNo">订单号: 锁到后显示</div>
 <input id="payLink" placeholder="收银台链接 (锁到后自动填, 汇付单才有)" style="margin:8px 0">
 <div class="row"><button id="openLink" class="light">打开支付链接</button><button id="copyLink" class="light">复制链接</button></div>
@@ -89,8 +91,9 @@ $("cancelOrder").onclick=async function(){if(!lastOrder){log("没有订单");ret
 async function payOrder(oid){lastOrder=oid;$("orderNo").textContent="订单号: "+oid;$("got").textContent="1单";
  if(autoMode&&$("autopay").checked&&$("paypwd").value){
   var pj=await api("POST","/oms/v2/order/c2c/pay",{orderID:oid,payPassword:$("paypwd").value,payChannel:3,redirectUrl:"https://veins.maitan.net/profile/?hf_return=1"});
-  log(pj.code===200?"★★支付成功":"支付失败 "+(pj.msg||pj.code)+" 去订单页手动付");
+  log(pj.code===200?"★★支付成功":"支付失败 "+(pj.msg||pj.code)+" 去订单页手动付");pushWx(pj.code===200?"脉探支付成功":"脉探支付失败手动付","订单 "+oid+(pj.code===200?"":" "+(pj.msg||pj.code)));
  }else log("手动支付：去脉探订单页付款");}
+function pushWx(title,body){try{var sp=($("spt")&&$("spt").value.trim())||localStorage.getItem("mt_spt")||"";if(!sp)return;fetch("https://wxpusher.zjiecode.com/api/send/message/simple-push?spt="+encodeURIComponent(sp)+"&content="+encodeURIComponent(title+"\n"+body)).catch(function(){});}catch(e){}}
 function toast(m){var t=$("toast");t.textContent=m;t.style.display="block";}
 async function clickOnce(ctx){
  if(!running||ctx.id!==runId)return;
@@ -98,7 +101,7 @@ async function clickOnce(ctx){
  var btn=$("payNow");btn.textContent="连打中... 点此停止";n++;$("clickInfo").textContent="已连打 "+n+" 发";var my=n;inflight++;
  var _t=Date.now();try{var j=await api("POST","/oms/v2/order/c2c/batch/create/free",{payChannel:3,deviceInfo:"Web/Mobile",mac:"web",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:$("prod").value,num:ctx.num,maxPrice:String(parseFloat($("price").value))},8000);stat.lat+=Date.now()-_t;stat.latN++;if(j.code===10002)stat.c10002++;else if(j.code===429)stat.c429++;else if(j.code!==200)stat.other++;
   if(ctx.id!==runId)return;
-  var _oid=j.data&&(j.data.id||j.data.orderNo||j.data.orderId||j.data.orderID||(Array.isArray(j.data)&&j.data[0]&&(j.data[0].id||j.data[0].orderNo||j.data[0].orderId)));if(j.code===200){log("code=200返回 "+JSON.stringify(j.data).slice(0,400));if(!_oid){ctx.done=true;running=false;runId++;$("mainBtn").textContent="开始接口连打";toast("返回200但没认出订单号,已停,看日志");return;}}if(j.code===200&&_oid){ctx.done=true;running=false;runId++;$("mainBtn").textContent="开始接口连打";$("st").textContent="已锁到";toast("★★锁到单了");log("★★锁到 订单 "+_oid);btn.textContent="开始接口连打";await payOrder(String(_oid));return;}
+  var _oid=j.data&&(j.data.id||j.data.orderNo||j.data.orderId||j.data.orderID||(Array.isArray(j.data)&&j.data[0]&&(j.data[0].id||j.data[0].orderNo||j.data[0].orderId)));if(j.code===200){log("code=200返回 "+JSON.stringify(j.data).slice(0,400));if(!_oid){ctx.done=true;running=false;runId++;$("mainBtn").textContent="开始接口连打";toast("返回200但没认出订单号,已停,看日志");return;}}if(j.code===200&&_oid){ctx.done=true;running=false;runId++;$("mainBtn").textContent="开始接口连打";$("st").textContent="已锁到";toast("★★锁到单了");log("★★锁到 订单 "+_oid);pushWx("脉探锁到单","订单 "+_oid);btn.textContent="开始接口连打";await payOrder(String(_oid));return;}
   if(my%20===0||my<=3)toast(j.msg||("code="+j.code));
   if(j.code===401||j.code===7){if(!relogging&&ctx.id===runId){relogging=true;log("登录失效重登");token="";await login();relogging=false;}}
   else if(my<=3||my%50===0)log("第"+my+"发 code="+j.code+" "+(j.msg||"")+" | 均速"+(stat.t0?(my/((Date.now()-stat.t0)/1000)).toFixed(1):"?")+"发/秒 均延"+(stat.latN?Math.round(stat.lat/stat.latN):"?")+"ms 10002:"+stat.c10002+" 429:"+stat.c429+" 失败:"+stat.failed);
@@ -115,7 +118,7 @@ async function startGrab(){if(running||starting)return;starting=true;
  try{var od=await api("GET","/oms/order/base/list?page=1&pageSize=5");log("订单 "+JSON.stringify(od.data||od).slice(0,500));}catch(e){}
  try{var ls=await api("GET","/mall/v2/market/listing/list?productId="+$("prod").value+"&page=1&pageSize=5&sortBy=price&sortDesc=false&onSaleOnly=true");log("寄售列表(onSaleOnly) "+JSON.stringify(ls.data||ls).slice(0,500));}catch(e){}
  if(!starting)return;
- running=true;starting=false;n=0;inflight=0;stat={c10002:0,c429:0,failed:0,other:0,lat:0,latN:0,t0:Date.now()};$("st").textContent="接口连打中";$("mainBtn").textContent="停止连打";var ctx={done:false,id:++runId,num:Math.min(10,parseInt($("num").value)||10)};
+ running=true;starting=false;n=0;inflight=0;stat={c10002:0,c429:0,failed:0,other:0,lat:0,latN:0,t0:Date.now()};$("st").textContent="工作中";$("mainBtn").textContent="停止连打";var ctx={done:false,id:++runId,num:Math.min(10,parseInt($("num").value)||10)};
  var routes=Math.max(1,Math.min(20,parseInt($("routes").value)||6));log("开始接口连打 ¥"+$("price").value+"x"+ctx.num+" 快付通 "+routes+"路 间隔"+$("gap").value+"ms");for(var i=0;i<routes;i++)worker(ctx);
  }catch(e){starting=false;log("启动异常 "+e.message);}}
 function stopGrab(silent){var was=running||starting;runId++;running=false;starting=false;$("payNow").textContent="开始接口连打";$("mainBtn").textContent="开始接口连打";$("st").textContent="已停止";if(was&&!silent)log("已停止 共连打"+n+"发");}
