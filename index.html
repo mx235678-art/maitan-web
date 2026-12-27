@@ -15,9 +15,13 @@ label{font-size:14px;color:#7a3b4c}.muted{color:#966267;font-size:13px;margin:6p
 .bottom{position:fixed;left:0;right:0;bottom:0;background:#fff6f8;padding:10px 12px;display:flex;gap:8px}.bottom button:first-child{flex:2}.bottom button:last-child{flex:1;background:#f6d7de;color:#7a3b4c}
 .chk{width:auto}
 </style></head><body>
-<h1>脉探 <span>捡漏 · 寄售 · 首发 · 合成 · 快付通</span></h1>
+<h1>脉探 <span>捡漏 · 快付通</span></h1>
 <div class="cards"><div class="card"><small>状态</small><b id="st">已停止</b></div><div class="card"><small>最低/限价</small><b id="floor">¥10</b></div><div class="card"><small>已锁到</small><b id="got">-</b></div></div>
-<div class="tabs"><a href="#" data-p="p1" class="on">捡漏</a><a href="#" data-p="p2">寄售</a><a href="#" data-p="p3">首发</a><a href="#" data-p="p4">合成</a><a href="#" data-p="p5">设置</a></div>
+<div class="box"><h3>账户</h3>
+<label>手机号</label><input id="phone" inputmode="tel" style="margin:6px 0">
+<label>登录密码</label><input id="pwd" type="password" style="margin:6px 0">
+<div class="muted" id="loginState">未登录</div>
+<div class="row"><button id="loginBtn">登录</button><button id="logout" class="light">退出登录</button></div></div>
 
 <div class="pane on" id="p1"><div class="box">
 <div class="row"><b style="flex:0 0 auto">公告</b><span id="notice" class="muted">加载中</span><a href="#" id="noticeRefresh" style="flex:0 0 auto;color:#d86a8a">刷新</a></div>
@@ -25,7 +29,6 @@ label{font-size:14px;color:#7a3b4c}.muted{color:#966267;font-size:13px;margin:6p
 <div class="row"><select id="cat"><option value="50">全部区</option></select><select id="prod"></select></div>
 <div class="muted" id="prodInfo"></div>
 <div class="row"><label style="flex:0 0 70px">间隔ms</label><input id="gap" value="50" inputmode="numeric"></div>
-<button id="delegate" style="margin:10px 0">委托排队(预付,服务器自动撮合)</button>
 <label><input type="checkbox" class="chk" id="batch" checked> 批量购买 (最高单价匹配最优挂单, 单次最多10件)</label>
 <div class="muted">最高单价 × 数量 (批量单次最多10件, 填12自动分两轮)</div>
 <div class="row"><input id="price" value="10" inputmode="decimal"><input id="num" value="10" inputmode="numeric"></div>
@@ -42,22 +45,6 @@ label{font-size:14px;color:#7a3b4c}.muted{color:#966267;font-size:13px;margin:6p
 <button id="cancelOrder" class="light" style="margin-top:8px">取消订单</button>
 <h3>锁单日志</h3><div id="log"></div>
 </div></div>
-
-<div class="pane" id="p2"><div class="box"><h3>我的藏品</h3><div id="mine" class="muted">先在设置登录，再点刷新</div>
-<div class="row"><input id="sellPrice" placeholder="寄售价" inputmode="decimal"><input id="tradePwd" type="password" placeholder="交易密码"></div>
-<button id="sellBtn" style="margin-top:8px">寄售卖出</button><h3>寄售日志</h3><div id="log2"></div></div></div>
-
-<div class="pane" id="p3"><div class="box"><h3>首发抢购</h3><div id="saleInfo" class="muted">点查首发活动</div>
-<button id="saleRefresh" class="light">查首发活动</button><h3>首发日志</h3><div id="log3"></div></div></div>
-
-<div class="pane" id="p4"><div class="box"><h3>合成</h3><div id="synthInfo" class="muted">点查合成活动</div>
-<button id="synthRefresh" class="light">查合成活动</button><h3>合成日志</h3><div id="log4"></div></div></div>
-
-<div class="pane" id="p5"><div class="box"><h3>设置</h3>
-<label>手机号</label><input id="phone" inputmode="tel" style="margin:6px 0">
-<label>登录密码</label><input id="pwd" type="password" style="margin:6px 0">
-<div class="muted" id="loginState">未登录</div>
-<button id="logout" class="light">退出登录</button></div></div>
 
 <div class="bottom"><button id="mainBtn">一键上车 · 捡漏</button><button id="stopBtn">停止</button></div>
 <script>
@@ -76,10 +63,6 @@ async function loadProducts(){var j=await api("GET","/ums/catalog/market/product
  if(list[0]){var x=list[0];$("prodInfo").textContent=x.name+" 现价"+(x.officialPriceCents/100)+" 限价"+(x.maxPriceCents/100)+" 流通"+x.circulateNum;$("floor").textContent="¥"+(x.maxPriceCents/100);$("price").value=x.maxPriceCents/100;}}
 async function loadNotice(){try{var j=await api("GET","/announcement/list?page=1&pageSize=5");var list=(j.data&&(j.data.list||j.data.records))||j.data||[];
  if(list[0])$("notice").textContent=list[0].title||list[0].name||"";}catch(e){}}
-document.querySelectorAll(".tabs a").forEach(function(a){a.onclick=function(e){e.preventDefault();curPane=a.dataset.p;
- document.querySelectorAll(".tabs a").forEach(function(x){x.classList.toggle("on",x===a);});
- document.querySelectorAll(".pane").forEach(function(x){x.classList.toggle("on",x.id===curPane);});
- $("mainBtn").textContent={p1:"一键上车 · 捡漏",p2:"刷新我的藏售",p3:"开始首发抢购",p4:"开始合成",p5:"登录"}[curPane];};});
 $("payAuto").onclick=function(){autoMode=true;$("payAuto").className="on";$("payManual").className="light";$("autoRow").style.display="block";};
 $("payManual").onclick=function(){autoMode=false;$("payManual").className="on";$("payAuto").className="light";$("autoRow").style.display="none";};
 $("noticeRefresh").onclick=function(e){e.preventDefault();loadNotice();};
@@ -87,11 +70,6 @@ $("prod").onchange=loadProducts;$("cat").onchange=loadProducts;
 $("openLink").onclick=function(){if($("payLink").value)window.open($("payLink").value);};
 $("copyLink").onclick=function(){navigator.clipboard&&navigator.clipboard.writeText($("payLink").value);log("链接已复制");};
 $("cancelOrder").onclick=async function(){if(!lastOrder){log("没有订单");return;}var j=await api("POST","/oms/v2/order/c2c/close",{orderID:lastOrder,orderId:lastOrder});log("取消订单 code="+j.code+" "+(j.msg||""));};
-$("delegate").onclick=async function(){if(!await ensureLogin())return;
- var num=parseInt($("num").value)||10,price=$("price").value;
- if(!confirm("委托排队预付 ¥"+(price*num)+"，服务器自动撮合，确定？"))return;
- var j=await api("POST","/mall/v2/market/auto_buy/request/create",{payPassword:$("paypwd").value,payChannel:3,mac:"00:00:00:00",productId:$("prod").value,maxPrice:String(price),targetNum:num,redirectUrl:"https://veins.maitan.net/profile/?hf_return=1"});
- log("委托 code="+j.code+" "+(j.msg||""));};
 async function payOrder(oid){lastOrder=oid;$("orderNo").textContent="订单号: "+oid;$("got").textContent="1单";
  if(autoMode&&$("autopay").checked&&$("paypwd").value){
   var pj=await api("POST","/oms/v2/order/c2c/pay",{orderID:oid,payPassword:$("paypwd").value,payChannel:3,redirectUrl:"https://veins.maitan.net/profile/?hf_return=1"});
@@ -116,15 +94,8 @@ async function startGrab(){if(running)return;if(!await ensureLogin())return;
  log("开始 ¥"+$("price").value+"x"+ctx.num+" 6路"+$("gap").value+"ms");for(var i=0;i<6;i++)worker(ctx);}
 $("stopBtn").onclick=function(){running=false;$("st").textContent="已停止";log("已停止 共"+n+"发");};
 $("logout").onclick=function(){token="";localStorage.removeItem("mt_token");$("loginState").textContent="未登录";};
-$("saleRefresh").onclick=async function(){var j=await api("GET","/pms/sale-sessions");lg("log3",JSON.stringify(j.data||j).slice(0,500));};
-$("synthRefresh").onclick=async function(){var j=await api("GET","/activity/upgrade/list");lg("log4",JSON.stringify(j.data||j).slice(0,500));};
-$("sellBtn").onclick=function(){lg("log2","先刷新我的藏品选编号再寄售");};
-$("mainBtn").onclick=async function(){
- if(curPane==="p1")startGrab();
- else if(curPane==="p5"){await login();}
- else if(curPane==="p2"){if(!await ensureLogin())return;var j=await api("GET","/ums/catalog/collections");$("mine").textContent=JSON.stringify(j.data||j).slice(0,800);lg("log2","我的藏品已刷新");}
- else if(curPane==="p3"){$("saleRefresh").click();}
- else if(curPane==="p4"){$("synthRefresh").click();}};
+$("mainBtn").onclick=startGrab;
+$("loginBtn").onclick=login;
 try{var s=JSON.parse(localStorage.getItem("mt_set")||"{}");if(s.phone)$("phone").value=s.phone;if(s.num)$("num").value=s.num;if(s.gap)$("gap").value=s.gap;}catch(e){}
 if(token){$("loginState").textContent="已登录";$("loginState").style.color="#2f9e44";}
 loadProducts();loadNotice();
