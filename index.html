@@ -39,14 +39,14 @@ label{font-size:14px;color:#7a3b4c}.muted{color:#966267;font-size:13px;margin:6p
 <h3>市场捡漏</h3>
 <div class="row"><select id="cat"><option value="50">全部区</option></select><select id="prod"></select></div>
 <div class="muted" id="prodInfo"></div>
-<div class="muted">收银台连点模式: 停在这个页面一直点「立即支付」, 不停点, 不等「处理中」结束</div>
+<div class="muted">接口连打模式: 多路直连批量下单接口连打, 每路等自己返回立刻下一发, 不停打</div>
 <div class="cash"><div class="nm" id="cashName">三阳开泰</div><div class="no" id="cashNo">商品编号 21353811</div>
 <div class="line"><span>购买数量</span><span class="step"><button id="numMinus">−</button><input id="num" value="10" inputmode="numeric"><button id="numPlus">+</button></span></div>
 <div class="line"><span>意向单价</span><span class="amt">¥<input id="price" value="10.00" inputmode="decimal" style="width:80px;border:0;background:none;font-size:20px;font-weight:bold;text-align:right;padding:0"></span></div>
 <div id="toast"></div>
 <div class="kft"><span>快付通</span><i></i></div>
-<button id="payNow">立即支付</button>
-<div class="muted" id="clickInfo" style="text-align:center">已连点 0 次</div><div class="row"><label style="flex:0 0 90px">连点间隔ms</label><input id="gap" value="10" inputmode="numeric"></div></div>
+<button id="payNow">开始接口连打</button>
+<div class="muted" id="clickInfo" style="text-align:center">已连打 0 发</div><div class="row"><label style="flex:0 0 90px">连打间隔ms</label><input id="gap" value="0" inputmode="numeric"><label style="flex:0 0 50px">路数</label><input id="routes" value="6" inputmode="numeric"></div></div>
 <div class="row" style="margin-top:10px"><b style="flex:0 0 auto">盯公告</b><label><input type="checkbox" class="chk" id="watch"> 开 (加推荐/限价上调, 地板115%自动锁付)</label></div>
 <div class="row"><input id="kw" placeholder="藏品名关键词(可空)"><input id="hard" placeholder="硬上限(可空)" inputmode="decimal"></div>
 <h3>支付 (快付通)</h3>
@@ -61,7 +61,7 @@ label{font-size:14px;color:#7a3b4c}.muted{color:#966267;font-size:13px;margin:6p
 <h3>锁单日志</h3><div id="log"></div>
 </div></div>
 
-<div class="bottom"><button id="mainBtn">开始连点 · 收银台</button><button id="stopBtn">停止</button></div>
+<div class="bottom"><button id="mainBtn">开始接口连打</button><button id="stopBtn">停止</button></div>
 <script>
 var $=function(i){return document.getElementById(i);};
 var API="https://gateway.maitan.net/lafe",token=localStorage.getItem("mt_token")||"",running=false,starting=false,runId=0,inflight=0,relogging=false,n=0,autoMode=true,curPane="p1",lastOrder="",saleSku="",synthId="";
@@ -94,16 +94,16 @@ function toast(m){var t=$("toast");t.textContent=m;t.style.display="block";}
 async function clickOnce(ctx){
  if(!running||ctx.id!==runId)return;
  if(inflight>=200)return;
- var btn=$("payNow");btn.textContent="处理中... 点此停止";n++;$("clickInfo").textContent="已连点 "+n+" 次";var my=n;inflight++;
+ var btn=$("payNow");btn.textContent="连打中... 点此停止";n++;$("clickInfo").textContent="已连打 "+n+" 发";var my=n;inflight++;
  try{var j=await api("POST","/oms/v2/order/c2c/batch/create/free",{payChannel:3,deviceInfo:"android",mac:"00:00:00:00",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:$("prod").value,num:ctx.num,maxPrice:String($("price").value)});
   if(ctx.id!==runId)return;
-  if(j.code===200&&j.data&&(j.data.id||j.data.orderNo)){ctx.done=true;running=false;runId++;$("mainBtn").textContent="开始连点 · 收银台";$("st").textContent="已锁到";toast("★★锁到单了");log("★★锁到 订单 "+(j.data.id||j.data.orderNo));btn.textContent="立即支付";await payOrder(String(j.data.id||j.data.orderNo));return;}
+  if(j.code===200&&j.data&&(j.data.id||j.data.orderNo)){ctx.done=true;running=false;runId++;$("mainBtn").textContent="开始接口连打";$("st").textContent="已锁到";toast("★★锁到单了");log("★★锁到 订单 "+(j.data.id||j.data.orderNo));btn.textContent="开始接口连打";await payOrder(String(j.data.id||j.data.orderNo));return;}
   if(my%20===0||my<=3)toast(j.msg||("code="+j.code));
   if(j.code===401||j.code===7){if(!relogging&&ctx.id===runId){relogging=true;log("登录失效重登");token="";await login();relogging=false;}}
-  else if(my<=3||my%50===0)log("第"+my+"点 code="+j.code+" "+(j.msg||""));
- }catch(e){if(ctx.id===runId&&(my<=3||my%50===0))log("第"+my+"点 请求异常 "+e.message);}
+  else if(my<=3||my%50===0)log("第"+my+"发 code="+j.code+" "+(j.msg||""));
+ }catch(e){if(ctx.id===runId&&(my<=3||my%50===0))log("第"+my+"发 请求异常 "+e.message);}
  finally{inflight--;}}
-async function worker(ctx){while(running&&!ctx.done&&ctx.id===runId){clickOnce(ctx);var g=parseInt($("gap").value);await sleep(g>0?g:0);}}
+async function worker(ctx){while(running&&!ctx.done&&ctx.id===runId){await clickOnce(ctx);var g=parseInt($("gap").value);if(g>0)await sleep(g);}}
 async function sniper(ctx){var seen={};while(running&&!ctx.done){try{var ls=await api("GET","/mall/v2/market/listing/list?productId="+$("prod").value+"&page=1&pageSize=20&sortBy=price&sortDesc=false&onSaleOnly=true");var list=(ls.data&&ls.data.list)||[];for(var i=0;i<list.length;i++){var r=list[i];if(seen[r.id])continue;seen[r.id]=1;log("寄售行 id="+r.id+" 价="+(r.price||r.priceCents)+" status="+r.status+" "+(r.statusDesc||"")+" 通道="+JSON.stringify(r.payChannels||r.payChannel||""));if(Number(r.price||999)<=Number($("price").value)&&!ctx.done){var j=await api("POST","/oms/v2/order/c2c/create",{payChannel:3,deviceInfo:"android",mac:"00:00:00:00",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:$("prod").value,listingId:String(r.id),maxPrice:String($("price").value)});log("单锁 "+r.id+" code="+j.code+" "+(j.msg||""));if(j.code===200&&j.data&&(j.data.id||j.data.orderNo)){if(ctx.done)return;ctx.done=true;running=false;$("st").textContent="已锁到";log("★★单锁到 订单 "+(j.data.id||j.data.orderNo));await payOrder(String(j.data.id||j.data.orderNo));return;}}}}catch(e){}await sleep(100);}}
 async function startGrab(){if(running||starting)return;starting=true;
  try{if(!await ensureLogin()){starting=false;return;}
@@ -114,12 +114,12 @@ async function startGrab(){if(running||starting)return;starting=true;
  try{var od=await api("GET","/oms/order/base/list?page=1&pageSize=5");log("订单 "+JSON.stringify(od.data||od).slice(0,500));}catch(e){}
  try{var ls=await api("GET","/mall/v2/market/listing/list?productId="+$("prod").value+"&page=1&pageSize=5&sortBy=price&sortDesc=false&onSaleOnly=true");log("寄售列表(onSaleOnly) "+JSON.stringify(ls.data||ls).slice(0,500));}catch(e){}
  if(!starting)return;
- running=true;starting=false;n=0;inflight=0;$("st").textContent="连点中";$("mainBtn").textContent="停止连点";var ctx={done:false,id:++runId,num:Math.min(10,parseInt($("num").value)||10)};
- log("开始收银台连点 ¥"+$("price").value+"x"+ctx.num+" 快付通 一直点不停点 间隔"+$("gap").value+"ms");worker(ctx);
+ running=true;starting=false;n=0;inflight=0;$("st").textContent="接口连打中";$("mainBtn").textContent="停止连打";var ctx={done:false,id:++runId,num:Math.min(10,parseInt($("num").value)||10)};
+ var routes=Math.max(1,Math.min(20,parseInt($("routes").value)||6));log("开始接口连打 ¥"+$("price").value+"x"+ctx.num+" 快付通 "+routes+"路 间隔"+$("gap").value+"ms");for(var i=0;i<routes;i++)worker(ctx);
  }catch(e){starting=false;log("启动异常 "+e.message);}}
-function stopGrab(silent){var was=running||starting;runId++;running=false;starting=false;$("payNow").textContent="立即支付";$("mainBtn").textContent="开始连点 · 收银台";$("st").textContent="已停止";if(was&&!silent)log("已停止 共连点"+n+"次");}
+function stopGrab(silent){var was=running||starting;runId++;running=false;starting=false;$("payNow").textContent="开始接口连打";$("mainBtn").textContent="开始接口连打";$("st").textContent="已停止";if(was&&!silent)log("已停止 共连打"+n+"发");}
 $("stopBtn").onclick=function(){stopGrab(false);};
-$("logout").onclick=function(){stopGrab(true);token="";localStorage.removeItem("mt_token");$("loginState").textContent="未登录";log("已退出登录, 连点已停");};
+$("logout").onclick=function(){stopGrab(true);token="";localStorage.removeItem("mt_token");$("loginState").textContent="未登录";log("已退出登录, 连打已停");};
 $("mainBtn").onclick=function(){if(running||starting)stopGrab(false);else startGrab();};
 $("payNow").onclick=function(){if(running||starting)stopGrab(false);else startGrab();};
 $("numMinus").onclick=function(){$("num").value=Math.max(1,(parseInt($("num").value)||10)-1);};
