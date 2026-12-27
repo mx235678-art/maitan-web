@@ -63,12 +63,12 @@ label{font-size:14px;color:#7a3b4c}.muted{color:#966267;font-size:13px;margin:6p
 
 <div class="bottom"><button id="mainBtn">开始接口连打</button><button id="stopBtn">停止</button></div>
 <script>
-var $=function(i){return document.getElementById(i);};
+var $=function(i){return document.getElementById(i);};var stat={c10002:0,c429:0,failed:0,other:0,lat:0,latN:0,t0:0};
 var API="https://gateway.maitan.net/lafe",token=localStorage.getItem("mt_token")||"",running=false,starting=false,runId=0,inflight=0,relogging=false,n=0,autoMode=true,curPane="p1",lastOrder="",saleSku="",synthId="";
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
 function lg(id,m){var el=$(id);el.textContent=new Date().toTimeString().slice(0,8)+" "+m+"\n"+el.textContent.slice(0,9000);}
 function log(m){lg("log",m);}
-async function api(method,path,body){var o={method:method,headers:{"Content-Type":"application/json"}};if(token)o.headers["Authorization"]="Bearer "+token;if(body)o.body=JSON.stringify(body);var r=await fetch(API+path,o);return await r.json();}
+async function api(method,path,body,tmo){var o={method:method,headers:{"Content-Type":"application/json"}};if(token)o.headers["Authorization"]="Bearer "+token;if(body)o.body=JSON.stringify(body);var ctl=null;if(window.AbortController){ctl=new AbortController();o.signal=ctl.signal;setTimeout(function(){try{ctl.abort();}catch(e){}},tmo||8000);}var r=await fetch(API+path,o);return await r.json();}
 async function login(){var j=await api("POST","/ums/login/password",{phone:$("phone").value.trim(),password:$("pwd").value});
  if(j.code===200&&j.data){token=j.data.token||j.data.accessToken||"";localStorage.setItem("mt_token",token);$("loginState").textContent="已登录";$("loginState").style.color="#2f9e44";log("登录成功");return !!token;}
  log("登录失败 "+(j.msg||j.code));return false;}
@@ -95,26 +95,26 @@ async function clickOnce(ctx){
  if(!running||ctx.id!==runId)return;
  if(inflight>=200)return;
  var btn=$("payNow");btn.textContent="连打中... 点此停止";n++;$("clickInfo").textContent="已连打 "+n+" 发";var my=n;inflight++;
- try{var j=await api("POST","/oms/v2/order/c2c/batch/create/free",{payChannel:3,deviceInfo:"android",mac:"00:00:00:00",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:$("prod").value,num:ctx.num,maxPrice:String($("price").value)});
+ var _t=Date.now();try{var j=await api("POST","/oms/v2/order/c2c/batch/create/free",{payChannel:3,deviceInfo:"android",mac:"00:00:00:00",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:$("prod").value,num:ctx.num,maxPrice:String($("price").value)},2500);stat.lat+=Date.now()-_t;stat.latN++;if(j.code===10002)stat.c10002++;else if(j.code===429)stat.c429++;else if(j.code!==200)stat.other++;
   if(ctx.id!==runId)return;
-  if(j.code===200&&j.data&&(j.data.id||j.data.orderNo)){ctx.done=true;running=false;runId++;$("mainBtn").textContent="开始接口连打";$("st").textContent="已锁到";toast("★★锁到单了");log("★★锁到 订单 "+(j.data.id||j.data.orderNo));btn.textContent="开始接口连打";await payOrder(String(j.data.id||j.data.orderNo));return;}
+  var _oid=j.data&&(j.data.id||j.data.orderNo||j.data.orderId||j.data.orderID||(Array.isArray(j.data)&&j.data[0]&&(j.data[0].id||j.data[0].orderNo||j.data[0].orderId)));if(j.code===200){log("code=200返回 "+JSON.stringify(j.data).slice(0,400));if(!_oid){ctx.done=true;running=false;runId++;$("mainBtn").textContent="开始接口连打";toast("返回200但没认出订单号,已停,看日志");return;}}if(j.code===200&&_oid){ctx.done=true;running=false;runId++;$("mainBtn").textContent="开始接口连打";$("st").textContent="已锁到";toast("★★锁到单了");log("★★锁到 订单 "+_oid);btn.textContent="开始接口连打";await payOrder(String(_oid));return;}
   if(my%20===0||my<=3)toast(j.msg||("code="+j.code));
   if(j.code===401||j.code===7){if(!relogging&&ctx.id===runId){relogging=true;log("登录失效重登");token="";await login();relogging=false;}}
-  else if(my<=3||my%50===0)log("第"+my+"发 code="+j.code+" "+(j.msg||""));
- }catch(e){if(ctx.id===runId&&(my<=3||my%50===0))log("第"+my+"发 请求异常 "+e.message);}
+  else if(my<=3||my%50===0)log("第"+my+"发 code="+j.code+" "+(j.msg||"")+" | 均速"+(stat.t0?(my/((Date.now()-stat.t0)/1000)).toFixed(1):"?")+"发/秒 均延"+(stat.latN?Math.round(stat.lat/stat.latN):"?")+"ms 10002:"+stat.c10002+" 429:"+stat.c429+" 失败:"+stat.failed);
+ }catch(e){stat.failed++;if(ctx.id===runId&&(my<=3||my%50===0))log("第"+my+"发 请求异常 "+e.message+" | 失败累计"+stat.failed);}
  finally{inflight--;}}
 async function worker(ctx){while(running&&!ctx.done&&ctx.id===runId){await clickOnce(ctx);var g=parseInt($("gap").value);if(g>0)await sleep(g);}}
 async function sniper(ctx){var seen={};while(running&&!ctx.done){try{var ls=await api("GET","/mall/v2/market/listing/list?productId="+$("prod").value+"&page=1&pageSize=20&sortBy=price&sortDesc=false&onSaleOnly=true");var list=(ls.data&&ls.data.list)||[];for(var i=0;i<list.length;i++){var r=list[i];if(seen[r.id])continue;seen[r.id]=1;log("寄售行 id="+r.id+" 价="+(r.price||r.priceCents)+" status="+r.status+" "+(r.statusDesc||"")+" 通道="+JSON.stringify(r.payChannels||r.payChannel||""));if(Number(r.price||999)<=Number($("price").value)&&!ctx.done){var j=await api("POST","/oms/v2/order/c2c/create",{payChannel:3,deviceInfo:"android",mac:"00:00:00:00",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:$("prod").value,listingId:String(r.id),maxPrice:String($("price").value)});log("单锁 "+r.id+" code="+j.code+" "+(j.msg||""));if(j.code===200&&j.data&&(j.data.id||j.data.orderNo)){if(ctx.done)return;ctx.done=true;running=false;$("st").textContent="已锁到";log("★★单锁到 订单 "+(j.data.id||j.data.orderNo));await payOrder(String(j.data.id||j.data.orderNo));return;}}}}catch(e){}await sleep(100);}}
 async function startGrab(){if(running||starting)return;starting=true;
  try{if(!await ensureLogin()){starting=false;return;}
  localStorage.setItem("mt_set",JSON.stringify({phone:$("phone").value,price:$("price").value,num:$("num").value}));
- var wc=await api("GET","/wallet/check");log("快付通 kftStatus="+(wc.data&&wc.data.kftStatus));
+ try{var wc=await api("GET","/wallet/check");log("快付通 kftStatus="+(wc.data&&wc.data.kftStatus));}catch(e){log("诊断失败不挡连打: "+e.message);}
  try{var bal=await api("GET","/wallet/balance?coinType=2");log("余额 "+JSON.stringify(bal.data||bal).slice(0,200));}catch(e){}
  try{var col=await api("GET","/ums/catalog/collections");log("我的藏品 "+(((col.data&&col.data.list)||[]).map(function(x){return x.name+"x"+(x.num||x.count||x.quantity||"?");}).join(" ")));}catch(e){}
  try{var od=await api("GET","/oms/order/base/list?page=1&pageSize=5");log("订单 "+JSON.stringify(od.data||od).slice(0,500));}catch(e){}
  try{var ls=await api("GET","/mall/v2/market/listing/list?productId="+$("prod").value+"&page=1&pageSize=5&sortBy=price&sortDesc=false&onSaleOnly=true");log("寄售列表(onSaleOnly) "+JSON.stringify(ls.data||ls).slice(0,500));}catch(e){}
  if(!starting)return;
- running=true;starting=false;n=0;inflight=0;$("st").textContent="接口连打中";$("mainBtn").textContent="停止连打";var ctx={done:false,id:++runId,num:Math.min(10,parseInt($("num").value)||10)};
+ running=true;starting=false;n=0;inflight=0;stat={c10002:0,c429:0,failed:0,other:0,lat:0,latN:0,t0:Date.now()};$("st").textContent="接口连打中";$("mainBtn").textContent="停止连打";var ctx={done:false,id:++runId,num:Math.min(10,parseInt($("num").value)||10)};
  var routes=Math.max(1,Math.min(20,parseInt($("routes").value)||6));log("开始接口连打 ¥"+$("price").value+"x"+ctx.num+" 快付通 "+routes+"路 间隔"+$("gap").value+"ms");for(var i=0;i<routes;i++)worker(ctx);
  }catch(e){starting=false;log("启动异常 "+e.message);}}
 function stopGrab(silent){var was=running||starting;runId++;running=false;starting=false;$("payNow").textContent="开始接口连打";$("mainBtn").textContent="开始接口连打";$("st").textContent="已停止";if(was&&!silent)log("已停止 共连打"+n+"发");}
