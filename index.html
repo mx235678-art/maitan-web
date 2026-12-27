@@ -121,7 +121,7 @@ function stopGrab(silent){var was=running||starting;runId++;running=false;starti
 $("stopBtn").onclick=function(){stopGrab(false);};
 $("logout").onclick=function(){stopGrab(true);token="";localStorage.removeItem("mt_token");$("loginState").textContent="未登录";log("已退出登录, 连点已停");};
 $("mainBtn").onclick=function(){if(running||starting)stopGrab(false);else startGrab();};
-$("payNow").onclick=function(){if(running)return;startGrab();};
+$("payNow").onclick=function(){if(running||starting)stopGrab(false);else startGrab();};
 $("numMinus").onclick=function(){$("num").value=Math.max(1,(parseInt($("num").value)||10)-1);};
 $("numPlus").onclick=function(){$("num").value=Math.min(10,(parseInt($("num").value)||10)+1);};
 $("loginBtn").onclick=login;
