@@ -94,10 +94,10 @@ function toast(m){var t=$("toast");t.textContent=m;t.style.display="block";}
 async function clickOnce(ctx){
  if(!running||ctx.id!==runId)return;
  if(inflight>=200)return;
- var btn=$("payNow");btn.textContent="处理中...";n++;$("clickInfo").textContent="已连点 "+n+" 次";var my=n;inflight++;
+ var btn=$("payNow");btn.textContent="处理中... 点此停止";n++;$("clickInfo").textContent="已连点 "+n+" 次";var my=n;inflight++;
  try{var j=await api("POST","/oms/v2/order/c2c/batch/create/free",{payChannel:3,deviceInfo:"android",mac:"00:00:00:00",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:$("prod").value,num:ctx.num,maxPrice:String($("price").value)});
   if(ctx.id!==runId)return;
-  if(j.code===200&&j.data&&(j.data.id||j.data.orderNo)){ctx.done=true;running=false;runId++;$("st").textContent="已锁到";toast("★★锁到单了");log("★★锁到 订单 "+(j.data.id||j.data.orderNo));btn.textContent="立即支付";await payOrder(String(j.data.id||j.data.orderNo));return;}
+  if(j.code===200&&j.data&&(j.data.id||j.data.orderNo)){ctx.done=true;running=false;runId++;$("mainBtn").textContent="开始连点 · 收银台";$("st").textContent="已锁到";toast("★★锁到单了");log("★★锁到 订单 "+(j.data.id||j.data.orderNo));btn.textContent="立即支付";await payOrder(String(j.data.id||j.data.orderNo));return;}
   if(my%20===0||my<=3)toast(j.msg||("code="+j.code));
   if(j.code===401||j.code===7){if(!relogging&&ctx.id===runId){relogging=true;log("登录失效重登");token="";await login();relogging=false;}}
   else if(my<=3||my%50===0)log("第"+my+"点 code="+j.code+" "+(j.msg||""));
@@ -114,13 +114,13 @@ async function startGrab(){if(running||starting)return;starting=true;
  try{var od=await api("GET","/oms/order/base/list?page=1&pageSize=5");log("订单 "+JSON.stringify(od.data||od).slice(0,500));}catch(e){}
  try{var ls=await api("GET","/mall/v2/market/listing/list?productId="+$("prod").value+"&page=1&pageSize=5&sortBy=price&sortDesc=false&onSaleOnly=true");log("寄售列表(onSaleOnly) "+JSON.stringify(ls.data||ls).slice(0,500));}catch(e){}
  if(!starting)return;
- running=true;starting=false;n=0;inflight=0;$("st").textContent="连点中";var ctx={done:false,id:++runId,num:Math.min(10,parseInt($("num").value)||10)};
+ running=true;starting=false;n=0;inflight=0;$("st").textContent="连点中";$("mainBtn").textContent="停止连点";var ctx={done:false,id:++runId,num:Math.min(10,parseInt($("num").value)||10)};
  log("开始收银台连点 ¥"+$("price").value+"x"+ctx.num+" 快付通 一直点不停点 间隔"+$("gap").value+"ms");worker(ctx);
  }catch(e){starting=false;log("启动异常 "+e.message);}}
-function stopGrab(silent){var was=running||starting;runId++;running=false;starting=false;$("payNow").textContent="立即支付";$("st").textContent="已停止";if(was&&!silent)log("已停止 共连点"+n+"次");}
+function stopGrab(silent){var was=running||starting;runId++;running=false;starting=false;$("payNow").textContent="立即支付";$("mainBtn").textContent="开始连点 · 收银台";$("st").textContent="已停止";if(was&&!silent)log("已停止 共连点"+n+"次");}
 $("stopBtn").onclick=function(){stopGrab(false);};
 $("logout").onclick=function(){stopGrab(true);token="";localStorage.removeItem("mt_token");$("loginState").textContent="未登录";log("已退出登录, 连点已停");};
-$("mainBtn").onclick=startGrab;
+$("mainBtn").onclick=function(){if(running||starting)stopGrab(false);else startGrab();};
 $("payNow").onclick=function(){if(running)return;startGrab();};
 $("numMinus").onclick=function(){$("num").value=Math.max(1,(parseInt($("num").value)||10)-1);};
 $("numPlus").onclick=function(){$("num").value=Math.min(10,(parseInt($("num").value)||10)+1);};
