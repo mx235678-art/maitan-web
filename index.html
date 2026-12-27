@@ -1,0 +1,74 @@
+<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>脉探捡漏</title><style>
+body{font-family:sans-serif;background:#fff6f8;color:#333;margin:0;padding:14px}
+h2{color:#d86a8a;margin:4px 0 12px}input{width:100%;box-sizing:border-box;padding:11px;margin:5px 0;border:1px solid #f0c9d4;border-radius:8px;font-size:16px}
+.row{display:flex;gap:8px}.row input{flex:1}button{flex:1;padding:13px;border:0;border-radius:8px;background:#d86a8a;color:#fff;font-size:17px}
+button.stop{background:#eee;color:#333}label{font-size:13px;color:#966267}
+#log{background:#111;color:#7ee787;font:12px monospace;height:320px;overflow:auto;padding:8px;border-radius:8px;white-space:pre-wrap;margin-top:10px}
+</style></head><body>
+<h2>脉探捡漏 · 快付通</h2>
+<label>手机号</label><input id="phone" inputmode="tel">
+<label>登录密码</label><input id="pwd" type="password">
+<label>快付通支付密码（自动付款才填）</label><input id="paypwd" type="password" inputmode="numeric">
+<label>藏品名</label><input id="name" value="三阳开泰">
+<div class="row"><div style="flex:1"><label>最高单价</label><input id="price" value="10" inputmode="decimal"></div>
+<div style="flex:1"><label>数量</label><input id="num" value="10" inputmode="numeric"></div>
+<div style="flex:1"><label>路数</label><input id="ways" value="2" inputmode="numeric"></div></div>
+<label><input type="checkbox" id="autopay" checked style="width:auto"> 锁到自动付款</label>
+<div class="row" style="margin-top:10px"><button id="go">一键上车</button><button id="stop" class="stop">停止</button></div>
+<div id="log"></div>
+<script>
+var API="https://gateway.maitan.net/lafe",running=false,token="",n=0;
+function log(m){var el=document.getElementById("log");el.textContent=new Date().toTimeString().slice(0,8)+" "+m+"\n"+el.textContent.slice(0,8000);}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+async function api(method,path,body){
+ var opt={method:method,headers:{"Content-Type":"application/json"}};
+ if(token)opt.headers["Authorization"]="Bearer "+token;
+ if(body)opt.body=JSON.stringify(body);
+ var r=await fetch(API+path,opt);return await r.json();
+}
+async function login(){
+ var j=await api("POST","/ums/login/password",{phone:phone.value.trim(),password:pwd.value});
+ if(j.code===200&&j.data){token=j.data.token||j.data.accessToken||"";log("登录成功");return !!token;}
+ log("登录失败 "+(j.msg||j.code));return false;
+}
+async function findPid(name){
+ var j=await api("GET","/ums/catalog/market/products?page=1&pageSize=100&categoryId=50");
+ var list=(j.data&&(j.data.list||j.data.records))||[];
+ for(var i=0;i<list.length;i++){if(list[i].name===name)return String(list[i].productId||list[i].id);}
+ return "";
+}
+async function worker(pid,price,num,ctx){
+ while(running&&!ctx.done){
+  try{
+   var j=await api("POST","/oms/v2/order/c2c/batch/create/free",{payChannel:3,deviceInfo:"Web/Mobile",mac:"web",redirectUrl:"https://veins.maitan.net/profile/?hf_return=1",pid:pid,num:num,maxPrice:String(price)});
+   n++;
+   if(j.code===200&&j.data&&(j.data.id||j.data.orderNo)){
+    if(ctx.done)return;ctx.done=true;running=false;
+    var oid=String(j.data.id||j.data.orderNo);log("★★锁到 订单 "+oid);
+    if(autopay.checked&&paypwd.value){
+     var pj=await api("POST","/oms/v2/order/c2c/pay",{orderID:oid,payPassword:paypwd.value,payChannel:3,redirectUrl:"https://veins.maitan.net/profile/?hf_return=1"});
+     log(pj.code===200?"★★支付成功":"支付失败 "+(pj.msg||pj.code)+" 去订单页手动付");
+    }else log("去脉探订单页付款");
+    return;
+   }
+   if(j.code===401||j.code===7){log("登录失效重登");await login();}
+   else if(n%50===0)log("第"+n+"发 code="+j.code+" "+(j.msg||""));
+  }catch(e){log("请求异常 "+e.message);await sleep(500);}
+  await sleep(50);
+ }
+}
+go.onclick=async function(){
+ if(running)return;
+ localStorage.setItem("mt",JSON.stringify({phone:phone.value,name:name.value,price:price.value,num:num.value}));
+ if(!await login())return;
+ var pid=await findPid(name.value.trim());
+ if(!pid){log("没找到藏品 "+name.value);return;}
+ var wc=await api("GET","/wallet/check");log("快付通 kftStatus="+(wc.data&&wc.data.kftStatus));
+ running=true;n=0;var ctx={done:false};
+ log("开始 "+name.value+" ¥"+price.value+"x"+num.value+" "+ways.value+"路50ms");
+ for(var i=0;i<Math.max(1,parseInt(ways.value)||2);i++)worker(pid,price.value,Math.min(10,parseInt(num.value)||10),ctx);
+};
+stop.onclick=function(){running=false;log("已停止 共"+n+"发");};
+try{var s=JSON.parse(localStorage.getItem("mt")||"{}");if(s.phone)phone.value=s.phone;if(s.name)name.value=s.name;if(s.price)price.value=s.price;if(s.num)num.value=s.num;}catch(e){}
+</script></body></html>
