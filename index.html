@@ -786,7 +786,7 @@ async function startSynth(){
       n++;
       var bodies=[{id:id}],r=null;if(SYNTH_SEL&&(SYNTH_SEL.activeBatch===1||SYNTH_SEL.activityBatch===1))bodies[0].count=want;var spwd=$("synthPwd").value.trim();if(spwd)bodies.forEach(function(b){b.securityCode=spwd;});try{var _oo=SYNTH_SEL&&SYNTH_SEL.inputProducts&&SYNTH_SEL.inputProducts.oneOf;if(_oo&&_oo.length)bodies.forEach(function(b){b.choicePid=String(_oo[0].pid);});}catch(e){}
       for(var i=0;i<bodies.length;i++){
-        r=await httpJson("POST","/activity/upgrade/take",acc.token,bodies[i]);
+        r=await httpJson("POST","/activity/participate",acc.token,bodies[i]);
         if(ok(r)||!/参数|不存在|不能为空/.test(String(r.msg||"")))break;
       }
       if(ok(r)){done++;log("合成成功 "+done+"/"+want+" "+JSON.stringify(r.data||"").slice(0,200),"synth");pushWx("脉探合成成功",(SYNTH_SEL?SYNTH_SEL.name:"活动")+" "+done+"/"+want,"synth",[["平台","脉探"],["类型","合成"],["活动",SYNTH_SEL?SYNTH_SEL.name:id]],SITE+"/profile/");if(done>=want)break;await sleep(gap);continue;}
