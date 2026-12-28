@@ -784,7 +784,7 @@ async function startSynth(){
     log("开合 id="+id+" 间隔"+gap+"ms 目标"+want+"次","synth");
     while(!SYNTH_STOP&&Date.now()<deadline){
       n++;
-      var bodies=(SYNTH_SEL&&SYNTH_SEL.activeBatch)?[{id:id,count:want},{id:id}]:[{id:id},{upgradeId:id},{activityId:id}],r=null;var spwd=$("synthPwd").value.trim();if(spwd)bodies.forEach(function(b){b.securityCode=spwd;});
+      var bodies=(SYNTH_SEL&&SYNTH_SEL.activeBatch)?[{id:id,count:want},{id:id}]:[{id:id},{upgradeId:id},{activityId:id}],r=null;var spwd=$("synthPwd").value.trim();if(spwd)bodies.forEach(function(b){b.securityCode=spwd;});try{var _oo=SYNTH_SEL&&SYNTH_SEL.inputProducts&&SYNTH_SEL.inputProducts.oneOf;if(_oo&&_oo.length)bodies.forEach(function(b){b.choicePid=String(_oo[0].pid);});}catch(e){}
       for(var i=0;i<bodies.length;i++){
         r=await httpJson("POST","/activity/upgrade/take",acc.token,bodies[i]);
         if(ok(r)||!/参数|不存在|不能为空/.test(String(r.msg||"")))break;
