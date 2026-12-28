@@ -715,7 +715,7 @@ function fillSynth(a){
   var o=out.map(function(x){return "《"+x.productName+"》x"+x.count;}).join(" + ");
   $("synthTitle").textContent="✦ "+(a.name||a.title||"合成活动")+" ▼";
   $("synthTimeLimit").textContent=String(a.startTime||"").slice(11,16)+"-"+String(a.endTime||"").slice(11,16)+(a.total_limit?" · 限"+a.total_limit:"");
-  $("synthMeta").textContent="材料 "+m+" 合 "+o+"; 点标题可换活动";
+  $("synthMeta").textContent="合成目标 "+o+" (合成id: "+(a.id||a.activityId||"")+") 所需材料 "+m+(a.total_limit?" · 数量限"+a.total_limit+"次":"")+"; 点标题可换活动";
   $("synthStart").value=String(a.startTime||"").slice(11,19);
   $("synthEnd").value=String(a.endTime||"").slice(11,19);
   $("synthId").value=String(a.id||a.activityId||"");
@@ -743,7 +743,7 @@ function parseSynthNotice(){
   $("synthTitle").textContent="✦ "+(tgt?tgt[1]:n.title)+" (公告预设) ▼";
   if(tm){$("synthStart").value=tm[3]+":00";$("synthEnd").value=tm[4]+":00";$("synthTimeLimit").textContent=tm[3]+"-"+tm[4]+(lim?" · 限"+lim[1]:"");}
   if(lim)$("synthNum").value=lim[1];
-  $("synthMeta").textContent="材料 "+mats.join(" + ")+" 合 《"+(tgt?tgt[1]:"?")+"》; 活动上架后自动抓id";
+  $("synthMeta").textContent="合成目标 《"+(tgt?tgt[1]:"?")+"》x"+(tgt?tgt[2]:1)+" (合成id: 活动上架自动填) 所需材料 "+mats.join(" + ")+(lim?" · 数量限"+lim[1]+"次":"");
   log("公告一键添加: "+(tgt?tgt[1]:n.title)+" "+(tm?tm[3]+"-"+tm[4]:"")+" 材料 "+mats.join("+")+(lim?" 限"+lim[1]+"次":""),"synth");
   return true;
 }
