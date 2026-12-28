@@ -65,6 +65,16 @@ label{font-size:14px;color:#7a3b4c}.muted{color:#966267;font-size:13px;margin:6p
 <h3>锁单日志</h3><div id="log"></div>
 </div></div>
 
+<div class="box"><h3>合成《喜气洋洋》</h3>
+<div class="muted">公告：材料《秩序》x1 + 《福运绵长》x200 → 《喜气洋洋》x5，12:30-13:00，可批量。活动12:30才挂到合成列表，下面会自动刷新。</div>
+<div class="muted" id="synthInfo">合成活动加载中…</div>
+<div class="row"><button id="synthRefresh" class="light">刷新活动/我的材料</button><select id="synthChoice" style="display:none"></select></div>
+<div class="row" style="margin-top:8px"><label style="flex:0 0 110px">每发批量count</label><input id="synthCount" value="1" inputmode="numeric"><label style="flex:0 0 110px">目标成功发数</label><input id="synthTarget" value="1" inputmode="numeric"></div>
+<div class="row" style="margin-top:8px"><label style="flex:0 0 110px">连打间隔ms</label><input id="synthGap" value="1000" inputmode="numeric"><label><input type="checkbox" class="chk" id="synthAuto" checked> 没挂活动就蹲守，挂了自动开打</label></div>
+<div class="row" style="margin-top:8px"><button id="synthBtn">开始合成连打</button><button id="synthStop" class="light">停止合成</button></div>
+<div class="muted">点开始后：蹲活动列表→挂了按上面数量连打 take，成功够发数自动停；材料不足/限次/结束自动停。先登录再点，材料数才准。</div>
+<h3>合成日志</h3><div id="log4"></div></div>
+
 <div class="bottom"><button id="mainBtn">开始接口连打</button><button id="stopBtn">停止</button></div>
 <script>
 var $=function(i){return document.getElementById(i);};var stat={c10002:0,c429:0,failed:0,other:0,lat:0,latN:0,t0:0};
@@ -132,5 +142,53 @@ $("numPlus").onclick=function(){$("num").value=Math.min(10,(parseInt($("num").va
 $("loginBtn").onclick=login;
 try{var s=JSON.parse(localStorage.getItem("mt_set")||"{}");if(s.phone)$("phone").value=s.phone;if(s.num)$("num").value=s.num;}catch(e){}
 if(token){$("loginState").textContent="已登录";$("loginState").style.color="#2f9e44";}
+var synthRunning=false,synthAct=null;
+function slog(m){lg("log4",m);}
+function synthFmt(a){if(!a)return"合成活动还没挂（12:30开始），点开始合成连打可提前蹲守";
+ var inp=a.inputProducts||{},must=inp.must||[],one=inp.oneOf||[],out=a.outputProducts||[];
+ var s=(a.name||a.title||"合成活动")+" id="+a.id;
+ if(a.startTime||a.endTime)s+=" 时间 "+(a.startTime||"")+" ~ "+(a.endTime||"");
+ s+="\n材料: "+must.map(function(x){return x.productName+" x"+x.count+"（我有 "+(x.stock==null?"?":x.stock)+"）";}).join(" + ");
+ if(one.length)s+="\n可选材料: "+one.map(function(x){return x.productName+" x"+x.count+"（我有 "+(x.stock==null?"?":x.stock)+"）";}).join(" / ");
+ s+="\n产物: "+out.map(function(x){return x.productName+" x"+x.count;}).join(" + ");
+ if(a.total_limit!=null||a.success_count!=null)s+="\n名额: 已合成 "+(a.success_count||0)+" / "+(a.total_limit||"?");
+ s+="\n批量: "+(a.activityBatch===1?"可批量count":"单发");return s;}
+async function loadSynth(){try{var j=await api("GET","/activity/upgrade/list?page=1&pageSize=20");
+ var list=(j.data&&j.data.list)||[];
+ synthAct=list.filter(function(a){return JSON.stringify(a).indexOf("喜气洋洋")>=0;})[0]||list[0]||null;
+ $("synthInfo").textContent=synthFmt(synthAct);$("synthInfo").style.whiteSpace="pre-wrap";
+ var one=(synthAct&&synthAct.inputProducts&&synthAct.inputProducts.oneOf)||[];
+ $("synthChoice").style.display=one.length?"block":"none";
+ if(one.length)$("synthChoice").innerHTML=one.map(function(x){return '<option value="'+x.pid+'">'+x.productName+" x"+x.count+" 我有"+(x.stock==null?"?":x.stock)+"</option>";}).join("");
+ return synthAct;}catch(e){slog("刷新活动异常 "+e.message);return null;}}
+$("synthRefresh").onclick=async function(){await loadSynth();slog(synthAct?"活动已挂: "+(synthAct.name||synthAct.title||synthAct.id):"活动还没挂");};
+$("synthStop").onclick=function(){synthRunning=false;$("synthBtn").textContent="开始合成连打";slog("已停止合成");};
+$("synthBtn").onclick=async function(){if(synthRunning)return;
+ if(!await ensureLogin()){slog("先登录再合成");return;}
+ synthRunning=true;$("synthBtn").textContent="合成连打中…点停止合成停";
+ var target=Math.max(1,parseInt($("synthTarget").value)||1),done=0,attempt=0,waitLog=0;
+ slog("开始合成连打 目标成功"+target+"发 每发count="+$("synthCount").value+" 间隔"+$("synthGap").value+"ms");
+ while(synthRunning&&done<target){
+  var a=await loadSynth();
+  if(!a){if(!$("synthAuto").checked){slog("活动还没挂，已停（勾蹲守可提前等）");break;}
+   if(Date.now()-waitLog>10000){slog("蹲守中，活动还没挂…");waitLog=Date.now();}
+   await sleep(2000);continue;}
+  var payload={id:a.id};
+  var one=(a.inputProducts&&a.inputProducts.oneOf)||[];
+  if(one.length)payload.choicePid=$("synthChoice").value||one[0].pid;
+  if(a.activityBatch===1)payload.count=Math.min(100,Math.max(1,parseInt($("synthCount").value)||1));
+  attempt++;
+  try{var j=await api("POST","/activity/upgrade/take",payload);
+   if(j.code===200){done++;slog("★★合成成功 第"+done+"/"+target+"发 "+JSON.stringify(j.data||"").slice(0,300));pushWx("脉探合成成功","第"+done+"发 "+JSON.stringify(payload));await loadSynth();}
+   else{var msg=j.msg||("code="+j.code);slog("第"+attempt+"发 code="+j.code+" "+msg);
+    if(/不足|不够|限次|次数|上限|结束|下架|名额|已参与|重复/.test(msg)){slog("停："+msg);pushWx("脉探合成停止",msg);break;}
+    if(j.code===403){slog("403网关拦截，歇15秒再打");await sleep(15000);continue;}
+    if(j.code===401||j.code===7){slog("登录失效，重登");token="";if(!await login())break;}
+   }
+  }catch(e){slog("第"+attempt+"发异常 "+e.message);}
+  if(done<target)await sleep(Math.max(200,parseInt($("synthGap").value)||1000));
+ }
+ synthRunning=false;$("synthBtn").textContent="开始合成连打";slog("合成连打结束 成功"+done+"发 共打"+attempt+"发");};
+loadSynth();
 loadProducts();loadNotice();if(token)fetchBalance();
 </script></body></html>
