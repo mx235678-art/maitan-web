@@ -692,7 +692,7 @@ async function startSale(){
   running=false;SALE_RUNNING=false;
 }
 // ---- 合成 ----
-var SYNTH_LIST=[];
+var SYNTH_LIST=[],SYNTH_STOP=false;
 function synthLabel(a){
   var inp=a.inputProducts||{},must=inp.must||[],one=inp.oneOf||[],out=a.outputProducts||[];
   var m=must.concat(one).map(function(x){return x.productName+"x"+x.count;}).join("+");
@@ -701,7 +701,8 @@ function synthLabel(a){
   return (a.name||a.title||"活动")+" | "+m+" → "+o+" | "+t+(a.total_limit?" 限"+a.total_limit:"");
 }
 async function pickSynth(){
-  var list=await loadSynth();
+  log("点选合成活动…","synth");
+  var list=SYNTH_LIST.length?SYNTH_LIST:await loadSynth();
   if(!list.length){toast("暂无进行中的合成活动");return;}
   richSelect("选合成活动",list.map(synthLabel),function(i){
     var a=list[i];$("synthId").value=String(a.id||"");$("synthTitle").textContent=(a.name||a.title||"合成活动")+" ▼ 点选";
@@ -722,21 +723,22 @@ async function loadSynth(){
   return list;
 }
 async function startSynth(){
-  if(running)return;
+  if(SYNTH_RUNNING){toast("合成已在跑");log("合成已在跑,不重复开","synth");return;}
   var acc=curAcc();if(!acc){toast("先登录");return;}
   var id=$("synthId").value.trim();
-  running=true;stopFlag=false;SYNTH_RUNNING=true;
+  SYNTH_STOP=false;SYNTH_RUNNING=true;
+  log("开始合成"+(id?" id="+id:" (先蹲活动)"),"synth");
   try{
     if(!await ensureLogin(acc))return;
     var gap=800,n=0,deadline=Date.now()+30*60000;
-    while(!id&&!stopFlag&&Date.now()<deadline){
+    while(!id&&!SYNTH_STOP&&Date.now()<deadline){
       var lst=await loadSynth();
       if(lst.length)id=$("synthId").value.trim();
       if(!id){log("蹲合成活动出现…2秒再查","synth");await sleep(2000);}
     }
     if(!id){log("没蹲到合成活动,停","synth");return;}
     log("开合 id="+id,"synth");
-    while(!stopFlag&&Date.now()<deadline){
+    while(!SYNTH_STOP&&Date.now()<deadline){
       n++;
       var bodies=[{id:id},{upgradeId:id},{activityId:id}],r=null;
       for(var i=0;i<bodies.length;i++){
@@ -750,7 +752,7 @@ async function startSynth(){
       await sleep(gap);
     }
   }catch(e){log("合成异常: "+e,"synth");}
-  running=false;SYNTH_RUNNING=false;
+  SYNTH_RUNNING=false;
 }
 // ---- 支付设置 ----
 function savePaySettings(){
@@ -844,7 +846,7 @@ $("startBtn").onclick=function(){
     confirmDlg("确认捡漏",html,function(yes){if(yes)startLock();},true);
   });
 };
-document.querySelectorAll(".stopBtn").forEach(function(b){b.onclick=function(){stopFlag=true;setStatus("停止中",null,null);log("已停止");};});
+document.querySelectorAll(".stopBtn").forEach(function(b){b.onclick=function(){stopFlag=true;SYNTH_STOP=true;setStatus("停止中",null,null);log("已停止");};});
 $("openLinkBtn").onclick=function(){var u=$("payLink").value||LAST_LINK;if(!u){toast("还没有支付链接, 锁到单才有");return;}window.open(u);};
 $("copyLinkBtn").onclick=function(){var u=$("payLink").value||LAST_LINK;if(!u){toast("还没有支付链接");return;}if(navigator.clipboard)navigator.clipboard.writeText(u);toast("已复制");};
 $("cancelBtn").onclick=function(){cancelOrder();};
