@@ -106,7 +106,7 @@ async function clickOnce(ctx){
   var _oid=j.data&&(j.data.id||j.data.orderNo||j.data.orderId||j.data.orderID||(Array.isArray(j.data)&&j.data[0]&&(j.data[0].id||j.data[0].orderNo||j.data[0].orderId)));if(j.code===200){log("code=200返回 "+JSON.stringify(j.data).slice(0,400));if(!_oid){ctx.done=true;running=false;runId++;$("mainBtn").textContent="开始接口连打";toast("返回200但没认出订单号,已停,看日志");return;}}if(j.code===200&&_oid){if(ctx.paying)return;ctx.paying=true;toast("★★锁到单了");log("★★锁到 订单 "+_oid);pushWx("脉探锁到单","订单 "+_oid);await payOrder(String(_oid));var _b=await fetchBalance();ctx.paying=false;if(_b!=null&&_b<=0){log("余额为0,停止锁单");stopGrab(false);}else log("支付后继续锁单 余额"+_b);return;}
   if(j.code!==403)ctx.c403=0;ctx.cNet=0;if(j.code===429)ctx.pauseUntil=Date.now()+2500;
   if(my%20===0||my<=3)toast(j.msg||("code="+j.code));
-  if(j.code===403){ctx.c403=(ctx.c403||0)+1;if(ctx.c403>=6){log("停: 连续403 x"+ctx.c403+" 疑IP/账号被网关限流, 先停几分钟换网络再打 "+(j.msg||""));pushWx("脉探403已停","连续403, 换网络再打");stopGrab(true);return;}await sleep(5000);}
+  if(j.code===403){ctx.pauseUntil=Date.now()+5000;log("403 网关拦, 停5秒继续打");await sleep(5000);}
   else if(j.code===401||j.code===7){if(!relogging&&ctx.id===runId){relogging=true;log("登录失效重登");token="";await login();relogging=false;}}
   else if(my<=3||my%50===0)log("第"+my+"发 code="+j.code+" "+(j.msg||"")+" | 均速"+(stat.t0?(my/((Date.now()-stat.t0)/1000)).toFixed(1):"?")+"发/秒 均延"+(stat.latN?Math.round(stat.lat/stat.latN):"?")+"ms 10002:"+stat.c10002+" 429:"+stat.c429+" 失败:"+stat.failed);
  }catch(e){stat.failed++;ctx.cNet=(ctx.cNet||0)+1;if(ctx.cNet>=10){log("网络连续失败x"+ctx.cNet+", 暂停30秒再打");ctx.pauseUntil=Date.now()+30000;ctx.cNet=0;}if(ctx.id===runId&&(my<=3||my%50===0))log("第"+my+"发 请求异常 "+e.message+" | 失败累计"+stat.failed);}
