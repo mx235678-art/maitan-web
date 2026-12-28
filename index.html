@@ -139,7 +139,7 @@ input::placeholder{color:#b9a0a4}
 
   <div class="pane" id="pane_synth">
     <div class="box">
-      <div class="boxT" id="synthTitle">合成活动</div>
+      <div class="boxT" id="synthTitle">合成活动 ▼ 点选</div>
       <input id="synthId" placeholder="活动id (查活动自动填, 可手改)" style="margin-top:6px">
     </div>
     <div class="box">
@@ -692,13 +692,33 @@ async function startSale(){
   running=false;SALE_RUNNING=false;
 }
 // ---- 合成 ----
+var SYNTH_LIST=[];
+function synthLabel(a){
+  var inp=a.inputProducts||{},must=inp.must||[],one=inp.oneOf||[],out=a.outputProducts||[];
+  var m=must.concat(one).map(function(x){return x.productName+"x"+x.count;}).join("+");
+  var o=out.map(function(x){return x.productName+"x"+x.count;}).join("+");
+  var t=String(a.startTime||"").slice(11,16)+"-"+String(a.endTime||"").slice(11,16);
+  return (a.name||a.title||"活动")+" | "+m+" → "+o+" | "+t+(a.total_limit?" 限"+a.total_limit:"");
+}
+async function pickSynth(){
+  var list=await loadSynth();
+  if(!list.length){toast("暂无进行中的合成活动");return;}
+  richSelect("选合成活动",list.map(synthLabel),function(i){
+    var a=list[i];$("synthId").value=String(a.id||"");$("synthTitle").textContent=(a.name||a.title||"合成活动")+" ▼ 点选";
+    log("已选合成: "+synthLabel(a),"synth");
+  });
+}
 async function loadSynth(){
   var r=await httpJson("GET","/activity/list?page=1&pageSize=20",null,null);
   if(!ok(r)||!r.data||!r.data.list){log("合成活动拉取失败 code="+r.code+" "+(r.msg||""),"synth");return[];}
   var list=r.data.list.filter(function(a){return a.status===1||a.status==="1";});
-  log("合成活动 "+list.length+" 个"+(list.length?"":" (暂无活动,到点才挂)"),"synth");
-  list.forEach(function(s){log(JSON.stringify(s).slice(0,250),"synth");});
-  if(list[0]){$("synthId").value=String(list[0].id||list[0].activityId||"");$("synthTitle").textContent=list[0].title||list[0].name||"合成活动";}
+  SYNTH_LIST=list;
+  log("合成活动 "+list.length+" 个"+(list.length?" (点标题可换)":" (暂无活动,到点才挂)"),"synth");
+  list.forEach(function(a,i){log((i+1)+". "+synthLabel(a),"synth");});
+  var cur=$("synthId").value.trim(),keep=null;
+  list.forEach(function(a){if(String(a.id)===cur)keep=a;});
+  var sel=keep||list[0];
+  if(sel){$("synthId").value=String(sel.id||sel.activityId||"");$("synthTitle").textContent=(sel.title||sel.name||"合成活动")+" ▼ 点选";}
   return list;
 }
 async function startSynth(){
@@ -861,6 +881,7 @@ $("myListingText").onclick=function(){
 $("saleBtn").onclick=function(){startSale();};
 $("saleCheckBtn").onclick=function(){loadSale();};
 $("synthBtn").onclick=function(){startSynth();};
+$("synthTitle").onclick=function(){pickSynth();};
 $("synthCheckBtn").onclick=function(){loadSynth();};
 $("loginBtn").onclick=async function(){
   var phone=$("phoneInput").value.trim(),pwd=$("pwdInput").value;
