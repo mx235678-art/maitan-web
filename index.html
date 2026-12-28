@@ -139,8 +139,15 @@ input::placeholder{color:#b9a0a4}
 
   <div class="pane" id="pane_synth">
     <div class="box">
-      <div class="boxT" id="synthTitle">合成活动 ▼ 点选</div>
-      <input id="synthId" placeholder="活动id (查活动自动填, 可手改)" style="margin-top:6px">
+      <div class="row"><div class="boxT" id="synthTitle" style="flex:1">✦ 合成活动 ▼ 点选</div><span id="synthTimeLimit" style="color:#c92a2a;font-weight:bold;font-size:13px"></span></div>
+      <div class="meta" id="synthMeta">点标题选活动, 自动填时间/材料/id; 先查活动再开始</div>
+      <div class="row" style="margin-top:8px"><span class="meta" style="flex:1;margin:0">开始时间</span><span class="meta" style="flex:1;margin:0">结束时间</span></div>
+      <div class="row"><input id="synthStart" placeholder="HH:mm:ss" style="flex:1"><input id="synthEnd" placeholder="HH:mm:ss" style="flex:1"></div>
+      <div class="row" style="margin-top:8px"><span class="meta" style="flex:1;margin:0">合成次数</span><span class="meta" style="flex:1;margin:0">提前ms</span><span class="meta" style="flex:1;margin:0">间隔ms</span></div>
+      <div class="row"><input id="synthNum" inputmode="numeric" value="1" style="flex:1"><input id="synthLead" inputmode="numeric" value="400" style="flex:1"><input id="synthGap" inputmode="numeric" value="1100" style="flex:1"></div>
+      <input id="synthId" placeholder="活动id (选活动自动填, 可手改)" style="margin-top:6px">
+      <textarea id="synthIpPool" placeholder="IP池 (每行一个 ip:port; 网页版浏览器走不了代理, AutoX版生效)" style="margin-top:6px;width:100%;background:#fdf7f5;border:0;outline:0;padding:10px;font-size:14px;color:#3d1f24;min-height:44px"></textarea>
+      <div class="meta">活动延迟开始也蹲, 窗口内没合上一直连打不停; 频繁自动多歇一会重试</div>
     </div>
     <div class="box">
       <div class="logHead"><span class="boxT">合成日志</span><span class="toggle" id="synthLogToggle">收起▲</span></div>
@@ -700,12 +707,25 @@ function synthLabel(a){
   var t=String(a.startTime||"").slice(11,16)+"-"+String(a.endTime||"").slice(11,16);
   return (a.name||a.title||"活动")+" | "+m+" → "+o+" | "+t+(a.total_limit?" 限"+a.total_limit:"");
 }
+var SYNTH_SEL=null;
+function fillSynth(a){
+  SYNTH_SEL=a;
+  var inp=a.inputProducts||{},must=inp.must||[],one=inp.oneOf||[],out=a.outputProducts||[];
+  var m=must.concat(one).map(function(x){return "《"+x.productName+"》x"+x.count;}).join(" + ");
+  var o=out.map(function(x){return "《"+x.productName+"》x"+x.count;}).join(" + ");
+  $("synthTitle").textContent="✦ "+(a.name||a.title||"合成活动")+" ▼";
+  $("synthTimeLimit").textContent=String(a.startTime||"").slice(11,16)+"-"+String(a.endTime||"").slice(11,16)+(a.total_limit?" · 限"+a.total_limit:"");
+  $("synthMeta").textContent="材料 "+m+" 合 "+o+"; 点标题可换活动";
+  $("synthStart").value=String(a.startTime||"").slice(11,19);
+  $("synthEnd").value=String(a.endTime||"").slice(11,19);
+  $("synthId").value=String(a.id||a.activityId||"");
+}
 async function pickSynth(){
   log("点选合成活动…","synth");
   var list=SYNTH_LIST.length?SYNTH_LIST:await loadSynth();
   if(!list.length){toast("暂无进行中的合成活动");return;}
   richSelect("选合成活动",list.map(synthLabel),function(i){
-    var a=list[i];$("synthId").value=String(a.id||"");$("synthTitle").textContent=(a.name||a.title||"合成活动")+" ▼ 点选";
+    var a=list[i];fillSynth(a);
     log("已选合成: "+synthLabel(a),"synth");
   });
 }
@@ -719,7 +739,7 @@ async function loadSynth(){
   var cur=$("synthId").value.trim(),keep=null;
   list.forEach(function(a){if(String(a.id)===cur)keep=a;});
   var sel=keep||list[0];
-  if(sel){$("synthId").value=String(sel.id||sel.activityId||"");$("synthTitle").textContent=(sel.title||sel.name||"合成活动")+" ▼ 点选";}
+  if(sel)fillSynth(sel);
   return list;
 }
 async function startSynth(){
@@ -730,26 +750,32 @@ async function startSynth(){
   log("开始合成"+(id?" id="+id:" (先蹲活动)"),"synth");
   try{
     if(!await ensureLogin(acc))return;
-    var gap=800,n=0,deadline=Date.now()+30*60000;
+    var gap=Math.max(200,parseInt($("synthGap").value)||1100),lead=parseInt($("synthLead").value)||0,want=Math.max(1,parseInt($("synthNum").value)||1),n=0,done=0,deadline=Date.now()+30*60000;
+    if($("synthIpPool").value.trim())log("IP池已填, 网页版浏览器走不了代理, 本次直连 (AutoX版生效)","synth");
     while(!id&&!SYNTH_STOP&&Date.now()<deadline){
       var lst=await loadSynth();
       if(lst.length)id=$("synthId").value.trim();
       if(!id){log("蹲合成活动出现…2秒再查","synth");await sleep(2000);}
     }
     if(!id){log("没蹲到合成活动,停","synth");return;}
-    log("开合 id="+id,"synth");
+    var st=$("synthStart").value.trim();
+    if(/^\d{1,2}:\d{2}(:\d{2})?$/.test(st)){
+      var p=st.split(":"),d=new Date();d.setHours(+p[0],+p[1],+(p[2]||0),0);
+      var waitMs=d.getTime()-lead-Date.now();
+      if(waitMs>0&&waitMs<3600000){log("蹲开合 "+st+" 提前"+lead+"ms, 还等"+Math.round(waitMs/1000)+"秒","synth");while(!SYNTH_STOP&&Date.now()<d.getTime()-lead)await sleep(200);}
+    }
+    log("开合 id="+id+" 间隔"+gap+"ms 目标"+want+"次","synth");
     while(!SYNTH_STOP&&Date.now()<deadline){
       n++;
-      var bodies=[{id:id},{upgradeId:id},{activityId:id}],r=null;
+      var bodies=(SYNTH_SEL&&SYNTH_SEL.activeBatch)?[{id:id,count:want},{id:id}]:[{id:id},{upgradeId:id},{activityId:id}],r=null;
       for(var i=0;i<bodies.length;i++){
         r=await httpJson("POST","/activity/upgrade/take",acc.token,bodies[i]);
         if(ok(r)||!/参数|不存在|不能为空/.test(String(r.msg||"")))break;
       }
-      if(ok(r)){log("合成成功 "+JSON.stringify(r.data||"").slice(0,200),"synth");pushWx("脉探合成成功","活动 "+id,"synth",[["平台","脉探"],["类型","合成"],["活动id",id]],SITE+"/profile/");break;}
+      if(ok(r)){done++;log("合成成功 "+done+"/"+want+" "+JSON.stringify(r.data||"").slice(0,200),"synth");pushWx("脉探合成成功",(SYNTH_SEL?SYNTH_SEL.name:"活动")+" "+done+"/"+want,"synth",[["平台","脉探"],["类型","合成"],["活动",SYNTH_SEL?SYNTH_SEL.name:id]],SITE+"/profile/");if(done>=want)break;await sleep(gap);continue;}
       if(n<=3||n%10===0)log("合成第"+n+"发 code="+r.code+" "+(r.msg||""),"synth");
       if(/已参与|限购|没资格|验证码|材料不足/.test(String(r.msg||""))){log("停: "+r.msg,"synth");break;}
-      if(isFrequent(r))gap=Math.min(900,gap+150);else gap=Math.max(500,Math.floor(gap*0.7));
-      await sleep(gap);
+      await sleep(isFrequent(r)?gap+500:gap);
     }
   }catch(e){log("合成异常: "+e,"synth");}
   SYNTH_RUNNING=false;
@@ -761,7 +787,7 @@ function savePaySettings(){
     AUTO_PAY_ON=$("autoPayCheck").checked;
     SPT=$("sptInput").value.trim()||SPT;
     store.put("walletPayPwd",WALLET_PWD);store.put("autoPayOn",AUTO_PAY_ON?"1":"0");
-    store.put("payMode",PAY_MODE);store.put("lockGap",$("lockGap").value);if(SPT)store.put("spt",SPT);
+    store.put("payMode",PAY_MODE);store.put("lockGap",$("lockGap").value);store.put("synthGap",$("synthGap").value);store.put("synthLead",$("synthLead").value);store.put("synthNum",$("synthNum").value);store.put("synthIpPool",$("synthIpPool").value);if(SPT)store.put("spt",SPT);
     localStorage.setItem("mt_paypwd",WALLET_PWD);if(SPT)localStorage.setItem("mt_spt",SPT);
   }catch(e){}
 }
@@ -828,7 +854,7 @@ $("tierPrice1").value=store.get("tierPrice1","10")||"10";
 $("tierNum1").value=store.get("tierNum1","10")||"10";
 $("watchNum").value="1";
 $("lockGap").value=store.get("lockGap","")||"1000";
-$("saleNum").value="1";$("saleLead").value="0";$("saleGap").value="300";
+$("synthGap").value=store.get("synthGap","1100")||"1100";$("synthLead").value=store.get("synthLead","400")||"400";$("synthNum").value=store.get("synthNum","1")||"1";$("synthIpPool").value=store.get("synthIpPool","")||"";$("saleNum").value="1";$("saleLead").value="0";$("saleGap").value="300";
 setPayMode(store.get("payMode","auto")||"auto");
 showPane("lock");
 
@@ -908,7 +934,7 @@ function bindLogToggle(btn,kind){
 bindLogToggle($("logToggle"),"lock");bindLogToggle($("sellLogToggle"),"sell");
 bindLogToggle($("saleLogToggle"),"sale");bindLogToggle($("synthLogToggle"),"synth");
 $("pushTestBtn").onclick=function(){savePaySettings();if(!SPT){toast("先填 SPT");return;}pushWx("脉探支付成功","三阳开泰 ¥10.00",null,[["平台","脉探"],["类型","抢购"],["下单账号",curAcc()?mask(curAcc().phone):""],["商品名称","三阳开泰"],["总价","¥10.00"],["订单号","01a2bb1b-efc3-79b4-ace7-4cdf69ad84d1"],["支付链接","点此支付",SITE+"/profile/"]],SITE+"/profile/");toast("已发测试推送,看微信");};
-["walletPayPwd","sptInput","lockGap"].forEach(function(id){$(id).addEventListener("input",savePaySettings);});
+["walletPayPwd","sptInput","lockGap","synthGap","synthLead","synthNum","synthIpPool"].forEach(function(id){$(id).addEventListener("input",savePaySettings);});
 
 (async function(){
   log("脉探启动, 快付通支付");
