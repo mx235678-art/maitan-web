@@ -736,10 +736,11 @@ function parseSynthNotice(){
   if(!n){log("公告里没找到合成活动,先点公告刷新","synth");return false;}
   var t=String(n.content||"").replace(/<\/p>|<br\s*\/?>/gi,"\n").replace(/<[^>]+>/g,"").replace(/&nbsp;/g," ");
   var tm=t.match(/(\d+)月(\d+)日\s*(\d{1,2}:\d{2})\s*[-~—至]\s*(\d{1,2}:\d{2})/);
-  var tgt=t.match(/合成《([^》]+)》\s*[×xX](\d+)/);
-  var lim=t.match(/限合成(\d+)次/)||t.match(/限(\d+)次/);
-  var mats=[],mm,re=/《([^》]+)》\s*[×xX](\d+)/g;
-  while((mm=re.exec(t))){if(!tgt||mm[1]!==tgt[1])mats.push("《"+mm[1]+"》x"+mm[2]);}
+  var tgt=t.match(/合成目标[:：]?\s*《([^》]+)》\s*[×xX*](\d+)/)||t.match(/合成《([^》]+)》\s*[×xX*](\d+)/);
+  var lim=t.match(/单ID限量(\d+)/)||t.match(/限合成(\d+)次/)||t.match(/限(\d+)次/);
+  var mats=[],mm,re=/《([^》]+)》\s*[×xX*](\d+)/g,seenM={},tMain=t.split(/\n注[:：]/)[0];
+  while((mm=re.exec(tMain))){if(tgt&&mm[1]===tgt[1])continue;if(seenM[mm[1]]&&seenM[mm[1]]>=+mm[2])continue;seenM[mm[1]]=+mm[2];}
+  for(var mk in seenM)mats.push("《"+mk+"》x"+seenM[mk]);
   $("synthTitle").textContent="✦ "+(tgt?tgt[1]:n.title)+" (公告预设) ▼";
   if(tm){$("synthStart").value=tm[3]+":00";$("synthEnd").value=tm[4]+":00";$("synthTimeLimit").textContent=tm[3]+"-"+tm[4]+(lim?" · 限"+lim[1]:"");}
   if(lim)$("synthNum").value=lim[1];
