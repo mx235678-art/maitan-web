@@ -234,11 +234,12 @@ function pushWx(title,body,kind,rows,url){
   var timeTxt=now.getFullYear()+"/"+pad(now.getMonth()+1)+"/"+pad(now.getDate())+" "+pad(now.getHours())+":"+pad(now.getMinutes())+":"+pad(now.getSeconds());
   if(!rows){rows=String(body||"").split("\n").filter(function(x){return x;}).map(function(x){return["内容",x];});}
   rows=rows.concat([["时间",timeTxt]]);
-  var html='<h2 style="color:#7b1fa2;margin:0 0 12px">'+esc(title)+'</h2>';
+  var html='<div style="font-size:13px"><h2 style="color:#7b1fa2;margin:0 0 8px;font-size:16px">'+esc(title)+'</h2>';
   rows.forEach(function(rw){
     var v=rw[2]?'<a href="'+esc(rw[2])+'" style="color:#7b1fa2;font-weight:bold">'+esc(rw[1])+'</a>':'<b>'+esc(rw[1])+'</b>';
-    html+='<div style="display:flex;justify-content:space-between;padding:12px 2px;border-bottom:1px solid #eee"><span style="color:#999">'+esc(rw[0])+'</span><span style="text-align:right;word-break:break-all;margin-left:16px">'+v+'</span></div>';
+    html+='<div style="display:flex;justify-content:space-between;padding:8px 2px;border-bottom:1px solid #eee"><span style="color:#999">'+esc(rw[0])+'</span><span style="text-align:right;word-break:break-all;margin-left:16px">'+v+'</span></div>';
   });
+  html+="</div>";
   fetch("https://wxpusher.zjiecode.com/api/send/message/simple-push",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({spt:SPT,content:html,summary:(title+" "+String(body||"").split("\n")[0]).slice(0,90),contentType:2,url:url||""})})
   .then(function(r){return r.json();}).then(function(j){if(j&&j.code!==1000)log("微信推送失败 code="+j.code+" "+(j.msg||""),kind);})
   .catch(function(){fetch("https://wxpusher.zjiecode.com/api/send/message/simple-push?spt="+encodeURIComponent(SPT)+"&content="+encodeURIComponent(title+"\n"+body)).catch(function(){});});
