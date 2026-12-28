@@ -692,9 +692,9 @@ async function startSale(){
 }
 // ---- 合成 ----
 async function loadSynth(){
-  var r=await httpJson("GET","/activity/upgrade/list?page=1&pageSize=20",null,null);
+  var r=await httpJson("GET","/activity/list?page=1&pageSize=20",null,null);
   if(!ok(r)||!r.data||!r.data.list){log("合成活动拉取失败 code="+r.code+" "+(r.msg||""),"synth");return[];}
-  var list=r.data.list;
+  var list=r.data.list.filter(function(a){return a.status===1||a.status==="1";});
   log("合成活动 "+list.length+" 个"+(list.length?"":" (暂无活动,到点才挂)"),"synth");
   list.forEach(function(s){log(JSON.stringify(s).slice(0,250),"synth");});
   if(list[0]){$("synthId").value=String(list[0].id||list[0].activityId||"");$("synthTitle").textContent=list[0].title||list[0].name||"合成活动";}
