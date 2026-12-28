@@ -796,7 +796,7 @@ async function startSynth(){
       }
       if(n<=3||n%10===0)log("合成第"+n+"发 code="+r.code+" "+(r.msg||""),"synth");
       if(/已参与|限购|没资格|验证码|材料不足/.test(String(r.msg||""))){log("停: "+r.msg,"synth");break;}
-      await sleep(isFrequent(r)?gap+500:gap);
+      await sleep(isFrequent(r)?Math.max(gap*5,8000):gap);
     }
   }catch(e){log("合成异常: "+e,"synth");}
   SYNTH_RUNNING=false;
