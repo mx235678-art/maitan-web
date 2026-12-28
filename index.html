@@ -145,6 +145,7 @@ input::placeholder{color:#b9a0a4}
       <div class="row" style="margin-top:8px"><span class="meta" style="flex:1;margin:0">合成次数</span><span class="meta" style="flex:1;margin:0">提前ms</span><span class="meta" style="flex:1;margin:0">间隔ms</span></div>
       <div class="row"><input id="synthNum" inputmode="numeric" value="1" style="flex:1"><input id="synthLead" inputmode="numeric" value="400" style="flex:1"><input id="synthGap" inputmode="numeric" value="1100" style="flex:1"></div>
       <input id="synthId" placeholder="活动id (选活动自动填, 可手改)" style="margin-top:6px">
+      <div class="row" style="margin-top:6px"><input id="synthPwd" type="password" placeholder="操作密码 (选填, 只存浏览器)" style="flex:1"><div class="btn light" id="synthAnnBtn" style="flex:1">公告一键添加</div></div>
       <textarea id="synthIpPool" placeholder="IP池 (每行一个 ip:port; 网页版浏览器走不了代理, AutoX版生效)" style="margin-top:6px;width:100%;background:#fdf7f5;border:0;outline:0;padding:10px;font-size:14px;color:#3d1f24;min-height:44px"></textarea>
       <div class="meta">活动延迟开始也蹲, 窗口内没合上一直连打不停; 频繁自动多歇一会重试</div>
     </div>
@@ -729,6 +730,23 @@ async function pickSynth(){
     log("已选合成: "+synthLabel(a),"synth");
   });
 }
+function parseSynthNotice(){
+  var list=NOTICE_LIST;
+  var n=null; for(var i=0;i<list.length;i++){if(/合成/.test(list[i].title||"")){n=list[i];break;}}
+  if(!n){log("公告里没找到合成活动,先点公告刷新","synth");return false;}
+  var t=String(n.content||"").replace(/<\/p>|<br\s*\/?>/gi,"\n").replace(/<[^>]+>/g,"").replace(/&nbsp;/g," ");
+  var tm=t.match(/(\d+)月(\d+)日\s*(\d{1,2}:\d{2})\s*[-~—至]\s*(\d{1,2}:\d{2})/);
+  var tgt=t.match(/合成《([^》]+)》\s*[×xX](\d+)/);
+  var lim=t.match(/限合成(\d+)次/)||t.match(/限(\d+)次/);
+  var mats=[],mm,re=/《([^》]+)》\s*[×xX](\d+)/g;
+  while((mm=re.exec(t))){if(!tgt||mm[1]!==tgt[1])mats.push("《"+mm[1]+"》x"+mm[2]);}
+  $("synthTitle").textContent="✦ "+(tgt?tgt[1]:n.title)+" (公告预设) ▼";
+  if(tm){$("synthStart").value=tm[3]+":00";$("synthEnd").value=tm[4]+":00";$("synthTimeLimit").textContent=tm[3]+"-"+tm[4]+(lim?" · 限"+lim[1]:"");}
+  if(lim)$("synthNum").value=lim[1];
+  $("synthMeta").textContent="材料 "+mats.join(" + ")+" 合 《"+(tgt?tgt[1]:"?")+"》; 活动上架后自动抓id";
+  log("公告一键添加: "+(tgt?tgt[1]:n.title)+" "+(tm?tm[3]+"-"+tm[4]:"")+" 材料 "+mats.join("+")+(lim?" 限"+lim[1]+"次":""),"synth");
+  return true;
+}
 async function loadSynth(){
   var r=await httpJson("GET","/activity/list?page=1&pageSize=20",null,null);
   if(!ok(r)||!r.data||!r.data.list){log("合成活动拉取失败 code="+r.code+" "+(r.msg||""),"synth");return[];}
@@ -739,7 +757,7 @@ async function loadSynth(){
   var cur=$("synthId").value.trim(),keep=null;
   list.forEach(function(a){if(String(a.id)===cur)keep=a;});
   var sel=keep||list[0];
-  if(sel)fillSynth(sel);
+  if(sel)fillSynth(sel);else parseSynthNotice();
   return list;
 }
 async function startSynth(){
@@ -767,7 +785,7 @@ async function startSynth(){
     log("开合 id="+id+" 间隔"+gap+"ms 目标"+want+"次","synth");
     while(!SYNTH_STOP&&Date.now()<deadline){
       n++;
-      var bodies=(SYNTH_SEL&&SYNTH_SEL.activeBatch)?[{id:id,count:want},{id:id}]:[{id:id},{upgradeId:id},{activityId:id}],r=null;
+      var bodies=(SYNTH_SEL&&SYNTH_SEL.activeBatch)?[{id:id,count:want},{id:id}]:[{id:id},{upgradeId:id},{activityId:id}],r=null;var spwd=$("synthPwd").value.trim();if(spwd)bodies.forEach(function(b){b.securityCode=spwd;});
       for(var i=0;i<bodies.length;i++){
         r=await httpJson("POST","/activity/upgrade/take",acc.token,bodies[i]);
         if(ok(r)||!/参数|不存在|不能为空/.test(String(r.msg||"")))break;
@@ -791,7 +809,7 @@ function savePaySettings(){
     AUTO_PAY_ON=$("autoPayCheck").checked;
     SPT=$("sptInput").value.trim()||SPT;
     store.put("walletPayPwd",WALLET_PWD);store.put("autoPayOn",AUTO_PAY_ON?"1":"0");
-    store.put("payMode",PAY_MODE);store.put("lockGap",$("lockGap").value);store.put("synthGap",$("synthGap").value);store.put("synthLead",$("synthLead").value);store.put("synthNum",$("synthNum").value);store.put("synthIpPool",$("synthIpPool").value);if(SPT)store.put("spt",SPT);
+    store.put("payMode",PAY_MODE);store.put("lockGap",$("lockGap").value);store.put("synthGap",$("synthGap").value);store.put("synthLead",$("synthLead").value);store.put("synthNum",$("synthNum").value);store.put("synthIpPool",$("synthIpPool").value);store.put("synthPwd",$("synthPwd").value);if(SPT)store.put("spt",SPT);
     localStorage.setItem("mt_paypwd",WALLET_PWD);if(SPT)localStorage.setItem("mt_spt",SPT);
   }catch(e){}
 }
@@ -858,7 +876,7 @@ $("tierPrice1").value=store.get("tierPrice1","10")||"10";
 $("tierNum1").value=store.get("tierNum1","10")||"10";
 $("watchNum").value="1";
 $("lockGap").value=store.get("lockGap","")||"1000";
-$("synthGap").value=store.get("synthGap","1100")||"1100";$("synthLead").value=store.get("synthLead","400")||"400";$("synthNum").value=store.get("synthNum","1")||"1";$("synthIpPool").value=store.get("synthIpPool","")||"";$("saleNum").value="1";$("saleLead").value="0";$("saleGap").value="300";
+$("synthGap").value=store.get("synthGap","1100")||"1100";$("synthLead").value=store.get("synthLead","400")||"400";$("synthNum").value=store.get("synthNum","1")||"1";$("synthIpPool").value=store.get("synthIpPool","")||"";$("synthPwd").value=store.get("synthPwd","")||"";$("saleNum").value="1";$("saleLead").value="0";$("saleGap").value="300";
 setPayMode(store.get("payMode","auto")||"auto");
 showPane("lock");
 
@@ -915,6 +933,7 @@ $("saleCheckBtn").onclick=function(){loadSale();};
 $("synthBtn").onclick=function(){startSynth();};
 $("synthTitle").onclick=function(){pickSynth();};
 $("synthCheckBtn").onclick=function(){loadSynth();};
+$("synthAnnBtn").onclick=function(){parseSynthNotice();};
 $("loginBtn").onclick=async function(){
   var phone=$("phoneInput").value.trim(),pwd=$("pwdInput").value;
   if(!phone||phone.indexOf("*")>=0){toast("填真实手机号");return;}
