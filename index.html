@@ -773,6 +773,10 @@ async function startSynth(){
         if(ok(r)||!/参数|不存在|不能为空/.test(String(r.msg||"")))break;
       }
       if(ok(r)){done++;log("合成成功 "+done+"/"+want+" "+JSON.stringify(r.data||"").slice(0,200),"synth");pushWx("脉探合成成功",(SYNTH_SEL?SYNTH_SEL.name:"活动")+" "+done+"/"+want,"synth",[["平台","脉探"],["类型","合成"],["活动",SYNTH_SEL?SYNTH_SEL.name:id]],SITE+"/profile/");if(done>=want)break;await sleep(gap);continue;}
+      if(r.code===7||r.code==="7"){
+        if(Date.now()-(acc._synthRelogin||0)>60000){acc._synthRelogin=Date.now();log("令牌失效, 自动重登换token","synth");acc.token="";acc._checked=0;if(await login(acc)){log("重登成功, 继续合成","synth");continue;}}
+        log("停: 令牌失效且重登没成, 去设置页重新登录","synth");break;
+      }
       if(n<=3||n%10===0)log("合成第"+n+"发 code="+r.code+" "+(r.msg||""),"synth");
       if(/已参与|限购|没资格|验证码|材料不足/.test(String(r.msg||""))){log("停: "+r.msg,"synth");break;}
       await sleep(isFrequent(r)?gap+500:gap);
