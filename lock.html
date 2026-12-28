@@ -62,7 +62,7 @@ input::placeholder{color:#b9a0a4}
   <div class="cards" id="topLock">
     <div class="card"><small>状态</small><b id="statusText">未开始</b></div>
     <div class="card pink"><small>最低/限价</small><b id="priceText">-</b></div>
-    <div class="card"><small>已锁到</small><b id="gotText">-</b></div>
+    <div class="card"><small>已完成</small><b id="gotText">0/10</b></div>
   </div>
   <div class="cards" id="topSell" style="display:none"><div class="card"><small>寄售</small><b>我的藏品寄售</b></div></div>
   <div class="cards" id="topSale" style="display:none"><div class="card"><small>首发</small><b>发售抢购</b></div></div>
@@ -74,6 +74,14 @@ input::placeholder{color:#b9a0a4}
 </div>
 <main>
   <div class="pane on" id="pane_lock">
+    <div class="box">
+      <div class="boxT">账户 · 微信推送</div>
+      <div class="meta" id="accInfo" style="margin-top:4px"></div>
+      <input id="phoneInput" placeholder="手机号" inputmode="tel" style="margin-top:6px;padding:11px 10px">
+      <input id="pwdInput" type="password" placeholder="登录密码 (只存手机)" style="margin-top:6px;padding:11px 10px">
+      <input id="sptInput" type="password" placeholder="推送 SPT" style="margin-top:6px;padding:11px 10px">
+      <div class="row" style="margin-top:8px"><div class="btn grow" id="loginBtn2">登录</div><div class="btn light grow" id="logoutBtn2">退出</div><div class="btn light grow" id="pushTestBtn">测试推送</div></div>
+    </div>
     <div class="box"><div class="row"><span class="boxT">公告</span><span class="noticeT" id="noticeTitle">加载中…</span><span class="refresh" id="noticeRefresh">刷新</span></div></div>
     <div class="box">
       <div class="boxT">市场捡漏</div>
@@ -87,14 +95,6 @@ input::placeholder{color:#b9a0a4}
     <div class="box" style="display:none">
       <div class="row"><span class="boxT">盯公告</span><label class="chk" style="margin:0 0 0 8px"><input type="checkbox" id="watchCheck">开 (加推荐/限价上调, 地板115%自动锁付)</label></div>
       <div class="row" style="margin-top:6px"><input class="grow2" id="watchKeyword" placeholder="藏品名关键词(可空)"><input class="grow" id="watchHardCap" placeholder="硬上限(可空)" inputmode="decimal"><input class="grow" id="watchNum" placeholder="份数" inputmode="numeric"></div>
-    </div>
-    <div class="box">
-      <div class="boxT">账户 · 微信推送</div>
-      <div class="meta" id="accInfo" style="margin-top:4px"></div>
-      <input id="phoneInput" placeholder="手机号" inputmode="tel" style="margin-top:6px;padding:11px 10px">
-      <input id="pwdInput" type="password" placeholder="登录密码 (只存手机)" style="margin-top:6px;padding:11px 10px">
-      <input id="sptInput" type="password" placeholder="推送 SPT" style="margin-top:6px;padding:11px 10px">
-      <div class="row" style="margin-top:8px"><div class="btn grow" id="loginBtn2">登录</div><div class="btn light grow" id="logoutBtn2">退出</div><div class="btn light grow" id="pushTestBtn">测试推送</div></div>
     </div>
     <div class="box">
       <div class="boxT">支付 (快付通)</div>
@@ -997,4 +997,8 @@ function refreshAccLine(){var a=curAcc();$("accLine").textContent=a&&a.phone?mas
 setInterval(refreshAccLine,1000);refreshAccLine();
 $("loginBtn2").onclick=function(){$("loginBtn").click();setTimeout(refreshAccLine,1500);};
 $("logoutBtn2").onclick=function(){$("logoutBtn").click();refreshAccLine();};
+
+function refreshDone(){var n=parseInt($("tierNum1").value)||0;var got=LOCK_PROG.target===n?LOCK_PROG.got:0;$("gotText").textContent=got+"/"+n;}
+$("tierNum1").addEventListener("input",refreshDone);setInterval(refreshDone,1000);refreshDone();
+["phoneInput","pwdInput"].forEach(function(id){$(id).addEventListener("input",function(){var ph=$("phoneInput").value.trim(),pw=$("pwdInput").value;if(ph){if(!ACCS[0])ACCS[0]={phone:ph,pwd:pw,token:""};ACCS[0].phone=ph;ACCS[0].pwd=pw;saveAccs();refreshAccLine();}});});
 </script></body></html>
