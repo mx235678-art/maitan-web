@@ -243,10 +243,12 @@ function pushWx(title,body,kind,rows,url){
   .then(function(r){return r.json();}).then(function(j){if(j&&j.code!==1000)log("微信推送失败 code="+j.code+" "+(j.msg||""),kind);})
   .catch(function(){fetch("https://wxpusher.zjiecode.com/api/send/message/simple-push?spt="+encodeURIComponent(SPT)+"&content="+encodeURIComponent(title+"\n"+body)).catch(function(){});});
 }
-function orderRows(type,orderId,amountTxt){
-  var acc=curAcc();
-  return[["平台","脉探"],["类型",type],["下单账号",acc?mask(acc.phone):""],["商品名称",SEL?SEL.name:""],["总价","¥"+amountTxt],["订单号",orderId],["支付链接","点此支付",SITE+"/profile/"]];
-}
+function orderRows(type,orderId,amountTxt){var acc=curAcc();var rows=[["平台","脉探"],["类型",type],["下单账号",acc?mask(acc.phone):""],["商品名称",SEL?SEL.name:""],["总价","¥"+amountTxt]];if(LOCK_PROG.target)rows.push(["捡漏进度",progTxt()]);rows.push(["订单号",orderId],["支付链接","点此支付",SITE+"/profile/"]);return rows;}
+var LOCK_PROG={got:0,target:0,price:0,name:""};
+try{var _lp=JSON.parse(store.get("lockProg","{}")||"{}");if(_lp&&_lp.target)LOCK_PROG=_lp;}catch(e){}
+function saveProg(){try{store.put("lockProg",JSON.stringify(LOCK_PROG));}catch(e){}}
+function progTxt(){return LOCK_PROG.target?LOCK_PROG.got+"/"+LOCK_PROG.target:"";}
+function bumpProg(qty){if(!LOCK_PROG.target)return;LOCK_PROG.got=Math.min(LOCK_PROG.target,LOCK_PROG.got+Math.max(1,qty||1));saveProg();log("捡漏进度 "+progTxt());setStatus(null,null,"进度 "+progTxt());}
 function saveAccs(){try{store.put("accs",JSON.stringify(ACCS));if(ACCS[0]&&ACCS[0].token)localStorage.setItem("mt_token",ACCS[0].token);}catch(e){}}
 function findToken(d){
   if(!d||typeof d!=="object")return"";
@@ -325,14 +327,14 @@ function orderBase(ch){return{payChannel:ch||3,deviceInfo:"Web/Mobile",mac:"web"
 function orderIdOf(r){var d=r&&r.data;if(!d)return"";return String(d.id||d.orderNo||d.orderId||d.orderID||"");}
 function fillPayLink(link){if(!link)return;LAST_LINK=link;$("payLink").value=link;}
 function linkOf(d){if(!d)return"";return d.redirectURL||d.redirectUrl||d.payUrl||d.pay_url||d.url||"";}
-async function payOrder(acc,orderId,amountTxt){
+async function payOrder(acc,orderId,amountTxt,qty){bumpProg(qty||1);
   if(PAY_MODE==="manual"||!AUTO_PAY_ON||!WALLET_PWD){
     log("订单 "+orderId+" 待手动付 (快付通¥"+amountTxt+"), 去脉探订单页付款");
     pushWx("抢购支付链接·"+(SEL?SEL.name:"")+" ¥"+amountTxt+"·脉探",(SEL?SEL.name:"")+" ¥"+amountTxt,null,orderRows("抢购",orderId,amountTxt),SITE+"/profile/");
     $("orderNoText").textContent="订单号: "+orderId;fillPayLink(LAST_LINK);return false;
   }
   var r=await httpJson("POST","/oms/v2/order/c2c/pay",acc.token,{orderID:orderId,payPassword:WALLET_PWD,payChannel:3,redirectUrl:SITE+"/profile/"});
-  if(ok(r)){log("支付成功 订单 "+orderId+" 快付通¥"+amountTxt);pushWx("脉探支付成功",(SEL?SEL.name:"")+" ¥"+amountTxt,null,orderRows("抢购",orderId,amountTxt),SITE+"/profile/");return true;}
+  if(ok(r)){log("支付成功 订单 "+orderId+" 快付通¥"+amountTxt);pushWx("脉探支付成功 "+progTxt(),(SEL?SEL.name:"")+" ¥"+amountTxt+" 进度"+progTxt(),null,orderRows("抢购",orderId,amountTxt),SITE+"/profile/");return true;}
   log("支付失败 code="+r.code+" "+(r.msg||"")+" 订单 "+orderId+" 留着手动付");
   pushWx("脉探支付失败·手动付",(SEL?SEL.name:"")+" ¥"+amountTxt,null,orderRows("抢购",orderId,amountTxt).concat([["失败原因",String(r.msg||r.code)]]),SITE+"/profile/");return false;
 }
@@ -356,7 +358,7 @@ async function batchBuy(acc,maxPrice,num,ch){
     LAST_ORDER=oid;var amt=r.data.amount||(maxPrice*body.num);
     fillPayLink(linkOf(r.data));log("批量下单成功 最高¥"+maxPrice+"x"+body.num+" 订单 "+oid+" 金额¥"+amt);
     setStatus("已下单",null,"订单"+oid.slice(-6));
-    await payOrder(acc,oid,amt);return true;
+    await payOrder(acc,oid,amt,Math.max(1,Math.min(body.num,Math.round(amt/maxPrice)||1)));return true;
   }
   batchBuy._n=(batchBuy._n||0)+1;
   if((r.code!==10002&&r.code!==403)||batchBuy._n%10===0||(r.code===403&&batchBuy._n<=3)){var st=batchBuy._st;log("批量第"+batchBuy._n+"发[快付通x"+body.num+"] code="+r.code+" "+(r.msg||"")+" | 均速"+(batchBuy._n/((Date.now()-st.t0)/1000)).toFixed(1)+"发/秒 均延"+Math.round(st.lat/st.latN)+"ms 10002:"+st.c10002+" 429:"+st.c429+" 失败:"+st.failed);}
@@ -410,22 +412,25 @@ async function startLock(){
   var acc=curAcc();if(!acc){toast("先在设置页填账号登录");return;}
   if(!SEL){toast("先选藏品");return;}
   var ts=tiers();if(!ts.length){toast("先填档位最高价和数量");return;}
+  if(!(LOCK_PROG.name===SEL.name&&LOCK_PROG.price===ts[0].price&&LOCK_PROG.target===ts[0].num))LOCK_PROG={got:0,target:ts[0].num,price:ts[0].price,name:SEL.name};
+  saveProg();log("捡漏锁死 ¥"+ts[0].price+"x"+ts[0].num+" 进度 "+progTxt()+" (退出重进不丢)");
   running=true;stopFlag=false;RUN_SEQ++;var mySeq=RUN_SEQ;batchBuy._n=0;batchBuy._st=null;
-  setStatus("捡漏中",null,null);
+  setStatus("捡漏中",null,"进度 "+progTxt());
+  $("tierPrice1").disabled=true;$("tierNum1").disabled=true;
   try{
     if(!await ensureLogin(acc)){running=false;setStatus("登录失败",null,null);return;}
     log("快付通 余额 "+await fetchBalance(acc));
     log("开始捡漏 "+SEL.name+" 档位 "+ts.map(function(t){return"¥"+t.price+"x"+t.num;}).join(" / ")+" 模式 "+($("batchCheck").checked?"批量":"单锁"));
     var gap=Math.max(50,parseInt($("lockGap").value)||100),round=0;
     if($("batchCheck").checked){
-      var ctx={n:0,lastLog:Date.now(),remain:ts[0].num,price:ts[0].price,done:false};
+      var ctx={n:0,lastLog:Date.now(),remain:Math.max(0,LOCK_PROG.target-LOCK_PROG.got),price:ts[0].price,done:LOCK_PROG.got>=LOCK_PROG.target};
       (async function(){
         while(!stopFlag&&mySeq===RUN_SEQ&&!ctx.done&&ctx.remain>0){
           var list=await fetchListings(acc);
           if(list){
             var avail=list.filter(function(row){return!isLockedRow(row);});
             for(var j=0;j<avail.length&&!stopFlag&&ctx.remain>0;j++){
-              if(listingPrice(avail[j])<=ctx.price&&await singleBuy(acc,avail[j])===true){ctx.remain--;log("单锁锁到, 还剩"+ctx.remain);if(ctx.remain<=0)ctx.done=true;}
+              if(listingPrice(avail[j])<=ctx.price&&await singleBuy(acc,avail[j])===true){ctx.remain=Math.max(0,LOCK_PROG.target-LOCK_PROG.got);log("单锁锁到 进度"+progTxt());if(ctx.remain<=0)ctx.done=true;}
             }
           }
           await sleepStop(30000);
@@ -434,8 +439,10 @@ async function startLock(){
       while(!stopFlag&&!ctx.done){
         var r=await batchBuy(acc,ctx.price,Math.min(10,ctx.remain),3);
         if(r===true){
+          ctx.remain=Math.max(0,LOCK_PROG.target-LOCK_PROG.got);
           var b=await fetchBalance(acc);
-          log("路1 锁到支付后继续锁单 余额"+b);
+          log("路1 锁到 进度"+progTxt()+" 余额"+b);
+          if(LOCK_PROG.got>=LOCK_PROG.target){log("捡满 "+progTxt()+" 停止");ctx.done=true;}
           if(b!=null&&b<=0){log("余额为0,停止锁单");ctx.done=true;}
           await sleepStop(1000);continue;
         }
@@ -471,7 +478,7 @@ async function startLock(){
       }
     }
   }catch(e){log("捡漏异常: "+e);}
-  running=false;setStatus(stopFlag?"已停止":"已结束",null,null);
+  running=false;setStatus(stopFlag?"已停止":"已结束",null,"进度 "+progTxt());$("tierPrice1").disabled=false;$("tierNum1").disabled=false;
 }
 async function cancelOrder(){
   var acc=curAcc();if(!acc||!LAST_ORDER){toast("没有可取消订单");return;}
@@ -873,6 +880,8 @@ $("walletPayPwd").value=store.get("walletPayPwd","")||localStorage.getItem("mt_p
 $("autoPayCheck").checked=store.get("autoPayOn","1")!=="0";
 $("tierPrice1").value=store.get("tierPrice1","10")||"10";
 $("tierNum1").value=store.get("tierNum1","10")||"10";
+$("tierPrice1").addEventListener("input",saveTiers);$("tierNum1").addEventListener("input",saveTiers);
+if(LOCK_PROG.target)setStatus(null,null,"进度 "+progTxt());
 $("watchNum").value="1";
 $("lockGap").value=store.get("lockGap","")||"1000";
 $("synthGap").value=store.get("synthGap","1100")||"1100";$("synthLead").value=store.get("synthLead","400")||"400";$("synthNum").value=store.get("synthNum","1")||"1";$("synthPwd").value=store.get("synthPwd","")||"";$("saleNum").value="1";$("saleLead").value="0";$("saleGap").value="300";
