@@ -14,7 +14,7 @@ body{font-family:sans-serif;background:#fff6f8;color:#3d1f24;margin:0;padding-bo
 .card b{display:block;font-size:16px;color:#2f9e44}
 .card.pink b{color:#c92a2a}
 .tabs{display:flex;gap:6px;margin-top:8px}
-.tab{flex:1;text-align:center;font-size:19px;font-weight:bold;color:#966267;padding:13px 0;cursor:pointer;background:#fff}
+.tab{flex:1;min-width:0;white-space:nowrap;text-align:center;font-size:19px;font-weight:bold;color:#966267;padding:13px 0;cursor:pointer;background:#fff}
 .tab.on{color:#c92a2a;background:#fdeef1}
 main{padding:4px 14px 14px}
 .pane{display:none}.pane.on{display:block}
@@ -349,7 +349,7 @@ async function batchBuy(acc,maxPrice,num,ch){
   var body=orderBase(ch);body.pid=SEL.productId||SEL.id;body.pId=body.pid;body.productId=body.pid;body.num=Math.min(10,Math.max(1,num));body.maxPrice=String(parseFloat(maxPrice));
   if(!batchBuy._st)batchBuy._st={t0:Date.now(),lat:0,latN:0,c10002:0,c429:0,failed:0};
   var t=Date.now(),r=await httpJson("POST","/oms/v2/order/c2c/batch/create/free",acc.token,body,8000);
-  batchBuy._st.lat+=Date.now()-t;batchBuy._st.latN++;
+  var _el=Date.now()-t;if(_el>15000){batchBuy._st.t0+=_el;}else{batchBuy._st.lat+=_el;batchBuy._st.latN++;}
   if(r.code===10002)batchBuy._st.c10002++;else if(r.code===429)batchBuy._st.c429++;else if(!r.code)batchBuy._st.failed++;
   var oid=ok(r)?orderIdOf(r):"";
   if(oid){
