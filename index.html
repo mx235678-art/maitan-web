@@ -243,7 +243,7 @@ function pushWx(title,body,kind,rows,url){
   .then(function(r){return r.json();}).then(function(j){if(j&&j.code!==1000)log("微信推送失败 code="+j.code+" "+(j.msg||""),kind);})
   .catch(function(){fetch("https://wxpusher.zjiecode.com/api/send/message/simple-push?spt="+encodeURIComponent(SPT)+"&content="+encodeURIComponent(title+"\n"+body)).catch(function(){});});
 }
-function orderRows(type,orderId,amountTxt){var acc=curAcc();var rows=[["平台","脉探"],["类型",type],["下单账号",acc?mask(acc.phone):""],["商品名称",SEL?SEL.name:""],["总价","¥"+amountTxt]];if(LOCK_PROG.target)rows.push(["捡漏进度",progTxt()]);rows.push(["订单号",orderId],["支付链接","点此支付",SITE+"/profile/"]);return rows;}
+function orderRows(type,orderId,amountTxt){var acc=curAcc();var rows=[["平台","脉探"],["类型",type],["下单账号",acc?mask(acc.phone):""],["投递藏品",SEL?SEL.name:""],["投递价格",LOCK_PROG.price||""],["任务数量",LOCK_PROG.target||""],["总价","¥"+amountTxt]];if(LOCK_PROG.target)rows.push(["当前购买个数",progTxt()]);rows.push(["订单号",orderId],["支付链接","点此支付",SITE+"/profile/"]);return rows;}
 var LOCK_PROG={got:0,target:0,price:0,name:""};
 try{var _lp=JSON.parse(store.get("lockProg","{}")||"{}");if(_lp&&_lp.target)LOCK_PROG=_lp;}catch(e){}
 function saveProg(){try{store.put("lockProg",JSON.stringify(LOCK_PROG));}catch(e){}}
@@ -414,6 +414,8 @@ async function startLock(){
   var ts=tiers();if(!ts.length){toast("先填档位最高价和数量");return;}
   if(!(LOCK_PROG.name===SEL.name&&LOCK_PROG.price===ts[0].price&&LOCK_PROG.target===ts[0].num))LOCK_PROG={got:0,target:ts[0].num,price:ts[0].price,name:SEL.name};
   saveProg();log("捡漏锁死 ¥"+ts[0].price+"x"+ts[0].num+" 进度 "+progTxt()+" (退出重进不丢)");
+  toast("已上车: "+SEL.name+" ¥"+ts[0].price+"x"+ts[0].num+" 任务已开始,请耐心等待推送");
+  pushWx("脉探任务已开始 "+progTxt(),"投递藏品:"+SEL.name+" 投递价格:"+ts[0].price+" 任务数量:"+ts[0].num,null,[["平台","脉探"],["下单账号",curAcc()?mask(curAcc().phone):""],["投递藏品",SEL.name],["投递价格",ts[0].price],["任务数量",ts[0].num],["当前购买个数",progTxt()]],SITE+"/profile/");
   running=true;stopFlag=false;RUN_SEQ++;var mySeq=RUN_SEQ;batchBuy._n=0;batchBuy._st=null;
   setStatus("捡漏中",null,"进度 "+progTxt());
   $("tierPrice1").disabled=true;$("tierNum1").disabled=true;
@@ -901,7 +903,7 @@ $("startBtn").onclick=function(){
     confirmDlg("确认捡漏",html,function(yes){if(yes)startLock();},true);
   });
 };
-document.querySelectorAll(".stopBtn").forEach(function(b){b.onclick=function(){stopFlag=true;SYNTH_STOP=true;setStatus("停止中",null,null);log("已停止");};});
+document.querySelectorAll(".stopBtn").forEach(function(b){b.onclick=function(){stopFlag=true;SYNTH_STOP=true;setStatus("停止中",null,null);log("已下车 进度 "+progTxt());toast("已下车 进度 "+progTxt());};});
 $("openLinkBtn").onclick=function(){var u=$("payLink").value||LAST_LINK;if(!u){toast("还没有支付链接, 锁到单才有");return;}window.open(u);};
 $("copyLinkBtn").onclick=function(){var u=$("payLink").value||LAST_LINK;if(!u){toast("还没有支付链接");return;}if(navigator.clipboard)navigator.clipboard.writeText(u);toast("已复制");};
 $("cancelBtn").onclick=function(){cancelOrder();};
