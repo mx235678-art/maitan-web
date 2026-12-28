@@ -79,7 +79,6 @@ input::placeholder{color:#b9a0a4}
       <div class="row" style="margin-top:8px"><div class="sel grow" id="catSelText">全部区 ▼</div><div class="sel b grow2" id="itemSelText">选藏品 ▼</div></div>
       <div class="meta" id="itemMeta"></div>
       <div class="row" style="margin-top:6px"><span style="color:#966267;padding:10px 0">间隔ms</span><input class="grow" id="lockGap" placeholder="200" inputmode="numeric"></div>
-      <div class="btn" id="trustBtn" style="margin-top:6px">委托排队(预付,服务器自动撮合)</div>
       <label class="chk"><input type="checkbox" id="batchCheck" checked>批量购买 (最高单价匹配最优挂单, 单次最多10件)</label>
       <div class="meta">最高单价 × 数量 (批量单次最多10件, 填12自动分两轮)</div>
       <div class="row" style="margin-top:4px"><input class="grow" id="tierPrice1" placeholder="最高价1" inputmode="decimal"><input class="grow" id="tierNum1" placeholder="数量" inputmode="numeric"></div>
@@ -185,7 +184,7 @@ var running=false,stopFlag=false,RUN_SEQ=0,ACCS=[],SPT="",LAST_ORDER="",CURRENT_
 var CATS=[],ITEMS=[],SEL=null,MY_ITEMS=[],MY_SEL=null,MY_ASSETS=[],MY_ASSET=null,MY_LISTINGS=[],BATCH_SELLING=false;
 var LOG_LINES=[],SELL_LINES=[],SALE_LINES=[],SYNTH_LINES=[];
 var LOG_OPEN=true,SELL_LOG_OPEN=true,SALE_LOG_OPEN=true,SYNTH_LOG_OPEN=true;
-var SALE_RUNNING=false,SYNTH_RUNNING=false,WATCH_ON=false,NOTICE_SEEN={},NOTICE_FIRST=true,LAST_NOTICE_CHECK=0;
+var SALE_RUNNING=false,SYNTH_RUNNING=false,WATCH_ON=false,NOTICE_SEEN={},NOTICE_LIST=[],NOTICE_FIRST=true,LAST_NOTICE_CHECK=0;
 var PAY_MODE="auto",WALLET_PWD="",AUTO_PAY_ON=true,TRUST_ID="",LIST_BAN_UNTIL=0,LAST_LINK="";
 function pad(n){return(n<10?"0":"")+n;}
 function mask(p){p=String(p||"");return p.length>=7?p.slice(0,3)+"****"+p.slice(-4):p;}
@@ -490,7 +489,7 @@ async function checkNotices(force){
   LAST_NOTICE_CHECK=now;
   var r=await httpJson("GET","/announcement/list?page=1&pageSize=20",null,null);
   if(!ok(r)||!r.data||!r.data.list){$("noticeTitle").textContent="公告拉取失败 code="+r.code+" 点刷新重试";log("公告拉取失败 code="+r.code+" "+(r.msg||""));return;}
-  var list=r.data.list;
+  var list=r.data.list;NOTICE_LIST=list;
   $("noticeTitle").textContent=list[0]?list[0].title:"暂无公告";
   for(var i=0;i<list.length;i++){
     var n=list[i];if(NOTICE_SEEN[n.id])continue;
@@ -864,7 +863,6 @@ setPayMode(store.get("payMode","auto")||"auto");
 showPane("lock");
 
 ["lock","sell","sale","synth","set"].forEach(function(p){$("tab_"+p).onclick=function(){showPane(p);};});
-$("trustBtn").onclick=function(){savePaySettings();startTrust();};
 $("startBtn").onclick=function(){
   if(running){toast(stopFlag?"正在停止,马上好":"已在捡漏中");return;}
   if(!ITEMS.length){toast("藏品还没加载");return;}
@@ -885,6 +883,7 @@ $("payModeAuto").onclick=function(){setPayMode("auto");};
 $("payModeManual").onclick=function(){setPayMode("manual");};
 $("watchCheck").onchange=function(){WATCH_ON=this.checked;log("盯公告"+(WATCH_ON?"开 (5秒一轮)":"关"));if(WATCH_ON)checkNotices(true);};
 $("noticeRefresh").onclick=function(){checkNotices(true);loadCats();};
+$("noticeTitle").onclick=function(){if(!NOTICE_LIST.length){toast("公告还没加载,点刷新");return;}richSelect("公告列表(点开看全文)",NOTICE_LIST.map(function(n){return n.title;}),function(i){var n=NOTICE_LIST[i];var t=String(n.content||"").replace(/<\/p>|<br\s*\/?>/gi,"\n").replace(/<[^>]+>/g,"").replace(/&nbsp;/g," ");confirmDlg(n.title,t,function(){});});};
 $("catSelText").onclick=function(){
   richSelect("选分区",CATS.map(function(c){return c.name;}),function(i){$("catSelText").textContent=CATS[i].name+" ▼";loadItems(CATS[i].id);});
 };
