@@ -155,6 +155,7 @@ input::placeholder{color:#b9a0a4}
       <input id="phoneInput" placeholder="手机号" inputmode="tel" style="margin-top:6px;padding:11px 10px">
       <input id="pwdInput" type="password" placeholder="登录密码 (只存手机)" style="margin-top:6px;padding:11px 10px">
       <input id="sptInput" type="password" placeholder="推送 SPT" style="margin-top:6px;padding:11px 10px">
+      <div class="btn light" id="pushTestBtn" style="margin-top:8px">测试推送</div>
     </div>
   </div>
 </main>
@@ -883,6 +884,7 @@ function bindLogToggle(btn,kind){
 }
 bindLogToggle($("logToggle"),"lock");bindLogToggle($("sellLogToggle"),"sell");
 bindLogToggle($("saleLogToggle"),"sale");bindLogToggle($("synthLogToggle"),"synth");
+$("pushTestBtn").onclick=function(){savePaySettings();if(!SPT){toast("先填 SPT");return;}pushWx("脉探支付成功","三阳开泰 ¥10.00",null,[["平台","脉探"],["类型","抢购"],["下单账号",curAcc()?mask(curAcc().phone):""],["商品名称","三阳开泰"],["总价","¥10.00"],["订单号","01a2bb1b-efc3-79b4-ace7-4cdf69ad84d1"],["支付链接","点此支付",SITE+"/profile/"]],SITE+"/profile/");toast("已发测试推送,看微信");};
 ["walletPayPwd","sptInput","lockGap"].forEach(function(id){$(id).addEventListener("input",savePaySettings);});
 
 (async function(){
