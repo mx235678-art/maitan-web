@@ -220,9 +220,24 @@ async function httpJson(method,path,token,obj,timeout){
   }catch(e){return{code:-99,msg:"网络错误"};}
 }
 function ok(r){return r&&(r.code===200||r.code===0);}
-function pushWx(title,body,kind){
+function pushWx(title,body,kind,rows,url){
   if(!SPT){log("没填 SPT, 不推送",kind);return;}
-  fetch("https://wxpusher.zjiecode.com/api/send/message/simple-push?spt="+encodeURIComponent(SPT)+"&content="+encodeURIComponent(title+"\n"+body)).catch(function(){});
+  var now=new Date(),pad=function(n){return(n<10?"0":"")+n;};
+  var timeTxt=now.getFullYear()+"/"+pad(now.getMonth()+1)+"/"+pad(now.getDate())+" "+pad(now.getHours())+":"+pad(now.getMinutes())+":"+pad(now.getSeconds());
+  if(!rows){rows=String(body||"").split("\n").filter(function(x){return x;}).map(function(x){return["内容",x];});}
+  rows=rows.concat([["时间",timeTxt]]);
+  var html='<h2 style="color:#7b1fa2;margin:0 0 12px">'+esc(title)+'</h2>';
+  rows.forEach(function(rw){
+    var v=rw[2]?'<a href="'+esc(rw[2])+'" style="color:#7b1fa2;font-weight:bold">'+esc(rw[1])+'</a>':'<b>'+esc(rw[1])+'</b>';
+    html+='<div style="display:flex;justify-content:space-between;padding:12px 2px;border-bottom:1px solid #eee"><span style="color:#999">'+esc(rw[0])+'</span><span style="text-align:right;word-break:break-all;margin-left:16px">'+v+'</span></div>';
+  });
+  fetch("https://wxpusher.zjiecode.com/api/send/message/simple-push",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({spt:SPT,content:html,summary:(title+" "+String(body||"").split("\n")[0]).slice(0,90),contentType:2,url:url||""})})
+  .then(function(r){return r.json();}).then(function(j){if(j&&j.code!==1000)log("微信推送失败 code="+j.code+" "+(j.msg||""),kind);})
+  .catch(function(){fetch("https://wxpusher.zjiecode.com/api/send/message/simple-push?spt="+encodeURIComponent(SPT)+"&content="+encodeURIComponent(title+"\n"+body)).catch(function(){});});
+}
+function orderRows(type,orderId,amountTxt){
+  var acc=curAcc();
+  return[["平台","脉探"],["类型",type],["下单账号",acc?mask(acc.phone):""],["商品名称",SEL?SEL.name:""],["总价","¥"+amountTxt],["订单号",orderId],["支付链接","点此支付",SITE+"/profile/"]];
 }
 function saveAccs(){try{store.put("accs",JSON.stringify(ACCS));if(ACCS[0]&&ACCS[0].token)localStorage.setItem("mt_token",ACCS[0].token);}catch(e){}}
 function findToken(d){
@@ -305,13 +320,13 @@ function linkOf(d){if(!d)return"";return d.redirectURL||d.redirectUrl||d.payUrl|
 async function payOrder(acc,orderId,amountTxt){
   if(PAY_MODE==="manual"||!AUTO_PAY_ON||!WALLET_PWD){
     log("订单 "+orderId+" 待手动付 (快付通¥"+amountTxt+"), 去脉探订单页付款");
-    pushWx("脉探待付款",(SEL?SEL.name:"")+"\n订单 "+orderId+"\n快付通 ¥"+amountTxt+"\n去脉探订单页付款");
+    pushWx("抢购支付链接·"+(SEL?SEL.name:"")+" ¥"+amountTxt+"·脉探",(SEL?SEL.name:"")+" ¥"+amountTxt,null,orderRows("抢购",orderId,amountTxt),SITE+"/profile/");
     $("orderNoText").textContent="订单号: "+orderId;fillPayLink(LAST_LINK);return false;
   }
   var r=await httpJson("POST","/oms/v2/order/c2c/pay",acc.token,{orderID:orderId,payPassword:WALLET_PWD,payChannel:3,redirectUrl:SITE+"/profile/"});
-  if(ok(r)){log("支付成功 订单 "+orderId+" 快付通¥"+amountTxt);pushWx("脉探支付成功",(SEL?SEL.name:"")+"\n订单 "+orderId+"\n¥"+amountTxt);return true;}
+  if(ok(r)){log("支付成功 订单 "+orderId+" 快付通¥"+amountTxt);pushWx("脉探支付成功",(SEL?SEL.name:"")+" ¥"+amountTxt,null,orderRows("抢购",orderId,amountTxt),SITE+"/profile/");return true;}
   log("支付失败 code="+r.code+" "+(r.msg||"")+" 订单 "+orderId+" 留着手动付");
-  pushWx("脉探支付失败手动付","订单 "+orderId+"\n"+(r.msg||r.code));return false;
+  pushWx("脉探支付失败·手动付",(SEL?SEL.name:"")+" ¥"+amountTxt,null,orderRows("抢购",orderId,amountTxt).concat([["失败原因",String(r.msg||r.code)]]),SITE+"/profile/");return false;
 }
 async function quickBuy(acc,price,ch){
   var body=orderBase(ch);body.pid=SEL.productId||SEL.id;body.pId=body.pid;body.productId=body.pid;body.maxPrice=String(parseFloat(price));
@@ -707,7 +722,7 @@ async function startSynth(){
         r=await httpJson("POST","/activity/upgrade/take",acc.token,bodies[i]);
         if(ok(r)||!/参数|不存在|不能为空/.test(String(r.msg||"")))break;
       }
-      if(ok(r)){log("合成成功 "+JSON.stringify(r.data||"").slice(0,200),"synth");pushWx("脉探合成成功","id="+id);break;}
+      if(ok(r)){log("合成成功 "+JSON.stringify(r.data||"").slice(0,200),"synth");pushWx("脉探合成成功","活动 "+id,"synth",[["平台","脉探"],["类型","合成"],["活动id",id]],SITE+"/profile/");break;}
       if(n<=3||n%10===0)log("合成第"+n+"发 code="+r.code+" "+(r.msg||""),"synth");
       if(/已参与|限购|没资格|验证码|材料不足/.test(String(r.msg||""))){log("停: "+r.msg,"synth");break;}
       if(isFrequent(r))gap=Math.min(900,gap+150);else gap=Math.max(500,Math.floor(gap*0.7));
