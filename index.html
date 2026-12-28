@@ -423,7 +423,7 @@ async function startLock(){
         if(isFrequent(r)||r.code===429){ctx.n++;await sleepStop(500);continue;}
         if(r.code===-99){ctx.n++;ctx.cNet=(ctx.cNet||0)+1;if(ctx.cNet>=10){log("网络连续失败x"+ctx.cNet+", 暂停30秒再打");await sleepStop(30000);ctx.cNet=0;}else await sleepStop(3000);continue;}
         ctx.cNet=0;
-        if(r&&/余额不足|未开通|冻结|限购|没资格|验证码/.test(String(r.msg||""))){log("停: "+r.msg);pushWx("脉探捡漏停",r.msg);ctx.done=true;break;}
+        if(r&&/余额不足|未开通|冻结|限购|没资格|验证码/.test(String(r.msg||""))){log("停: "+r.msg,"synth");pushWx("脉探捡漏停",r.msg);ctx.done=true;break;}
         ctx.n++;
         if(Date.now()-ctx.lastLog>5000){ctx.lastLog=Date.now();log("连打中 已打"+ctx.n+"发 暂无可买挂单");}
         await sleepStop(gap);
@@ -465,7 +465,7 @@ async function checkNotices(force){
   if(!force&&now-LAST_NOTICE_CHECK<(WATCH_ON?5000:300000))return;
   LAST_NOTICE_CHECK=now;
   var r=await httpJson("GET","/announcement/list?page=1&pageSize=20",null,null);
-  if(!ok(r)||!r.data||!r.data.list)return;
+  if(!ok(r)||!r.data||!r.data.list){$("noticeTitle").textContent="公告拉取失败 code="+r.code+" 点刷新重试";log("公告拉取失败 code="+r.code+" "+(r.msg||""));return;}
   var list=r.data.list;
   $("noticeTitle").textContent=list[0]?list[0].title:"暂无公告";
   for(var i=0;i<list.length;i++){
@@ -668,7 +668,7 @@ async function startSale(){
         break;
       }
       if(n<=3||n%10===0)log("首发第"+n+"发 code="+r.code+" "+(r.msg||""));
-      if(/限购|没资格|验证码/.test(String(r.msg||""))){log("停: "+r.msg);break;}
+      if(/限购|没资格|验证码/.test(String(r.msg||""))){log("停: "+r.msg,"synth");break;}
       if(isFrequent(r))gap=Math.min(900,gap+150);else gap=Math.max(gap0,Math.floor(gap*0.7));
       await sleep(gap+Math.floor(Math.random()*60));
     }
@@ -678,8 +678,9 @@ async function startSale(){
 // ---- 合成 ----
 async function loadSynth(){
   var r=await httpJson("GET","/activity/upgrade/list?page=1&pageSize=20",null,null);
-  var list=ok(r)&&r.data&&r.data.list?r.data.list:[];
-  log("合成活动 "+list.length+" 个"+(list.length?"":" (暂无活动)"),"synth");
+  if(!ok(r)||!r.data||!r.data.list){log("合成活动拉取失败 code="+r.code+" "+(r.msg||""),"synth");return[];}
+  var list=r.data.list;
+  log("合成活动 "+list.length+" 个"+(list.length?"":" (暂无活动,到点才挂)"),"synth");
   list.forEach(function(s){log(JSON.stringify(s).slice(0,250),"synth");});
   if(list[0]){$("synthId").value=String(list[0].id||list[0].activityId||"");$("synthTitle").textContent=list[0].title||list[0].name||"合成活动";}
   return list;
@@ -688,12 +689,17 @@ async function startSynth(){
   if(running)return;
   var acc=curAcc();if(!acc){toast("先登录");return;}
   var id=$("synthId").value.trim();
-  if(!id){toast("先查合成活动");return;}
   running=true;stopFlag=false;SYNTH_RUNNING=true;
   try{
     if(!await ensureLogin(acc))return;
     var gap=800,n=0,deadline=Date.now()+30*60000;
-    log("开合 id="+id);
+    while(!id&&!stopFlag&&Date.now()<deadline){
+      var lst=await loadSynth();
+      if(lst.length)id=$("synthId").value.trim();
+      if(!id){log("蹲合成活动出现…2秒再查","synth");await sleep(2000);}
+    }
+    if(!id){log("没蹲到合成活动,停","synth");return;}
+    log("开合 id="+id,"synth");
     while(!stopFlag&&Date.now()<deadline){
       n++;
       var bodies=[{id:id},{upgradeId:id},{activityId:id}],r=null;
@@ -701,13 +707,13 @@ async function startSynth(){
         r=await httpJson("POST","/activity/upgrade/take",acc.token,bodies[i]);
         if(ok(r)||!/参数|不存在|不能为空/.test(String(r.msg||"")))break;
       }
-      if(ok(r)){log("合成成功 "+JSON.stringify(r.data||"").slice(0,200));pushWx("脉探合成成功","id="+id);break;}
-      if(n<=3||n%10===0)log("合成第"+n+"发 code="+r.code+" "+(r.msg||""));
-      if(/已参与|限购|没资格|验证码|材料不足/.test(String(r.msg||""))){log("停: "+r.msg);break;}
+      if(ok(r)){log("合成成功 "+JSON.stringify(r.data||"").slice(0,200),"synth");pushWx("脉探合成成功","id="+id);break;}
+      if(n<=3||n%10===0)log("合成第"+n+"发 code="+r.code+" "+(r.msg||""),"synth");
+      if(/已参与|限购|没资格|验证码|材料不足/.test(String(r.msg||""))){log("停: "+r.msg,"synth");break;}
       if(isFrequent(r))gap=Math.min(900,gap+150);else gap=Math.max(500,Math.floor(gap*0.7));
       await sleep(gap);
     }
-  }catch(e){log("合成异常: "+e);}
+  }catch(e){log("合成异常: "+e,"synth");}
   running=false;SYNTH_RUNNING=false;
 }
 // ---- 支付设置 ----
